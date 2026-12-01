@@ -21,7 +21,7 @@ export const metadata: Metadata = {
     template: "%s · Ticketly",
   },
   description:
-    "Produksjonsklar billettsalgsplattform for arrangementer, konserter og nattklubber.",
+    "Kjøp billetter til konserter, arrangementer og nattklubber – enkelt og trygt med Ticketly.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
