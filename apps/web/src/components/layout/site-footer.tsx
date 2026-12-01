@@ -15,7 +15,7 @@ export function SiteFooter({
             Ticketly
           </p>
           <p className="mt-2 max-w-sm text-sm text-[color:var(--muted)]">
-            Produksjonsklar billettplattform for arrangementer, konserter og nattklubber.
+            Billetter til konserter, arrangementer og nattklubber – kjøp enkelt og trygt.
           </p>
         </div>
         <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-[color:var(--muted)]">
