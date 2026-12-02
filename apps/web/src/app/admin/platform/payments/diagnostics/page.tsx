@@ -36,15 +36,15 @@ function ProviderTable({
   rows: { label: string; value: ReactNode }[];
 }) {
   return (
-    <section className="rounded-xl border border-zinc-200 bg-white p-5">
-      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500">{title}</h2>
-      <dl className="divide-y divide-zinc-100">
+    <section className="rounded-xl border border-[color:var(--outline)]/35 bg-[color:var(--surface-container)] p-5">
+      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-[color:var(--muted)]">{title}</h2>
+      <dl className="divide-y divide-[color:var(--outline)]/20">
         {rows.map((row) => (
           <div
             key={row.label}
             className="flex items-start justify-between gap-6 py-3 text-sm first:pt-0 last:pb-0"
           >
-            <dt className="shrink-0 text-zinc-500">{row.label}</dt>
+            <dt className="shrink-0 text-[color:var(--muted)]">{row.label}</dt>
             <dd className="min-w-0 text-right">{row.value}</dd>
           </div>
         ))}
@@ -170,27 +170,27 @@ export default async function PaymentDiagnosticsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-medium uppercase tracking-wide text-zinc-500">
+        <p className="text-xs font-medium uppercase tracking-wide text-[color:var(--muted)]">
           Platform · Payments
         </p>
         <h1 className="mt-1 text-2xl font-semibold">Payment diagnostics</h1>
-        <p className="mt-1 text-sm text-zinc-500">
+        <p className="mt-1 text-sm text-[color:var(--muted)]">
           Providers reported separately. No automatic failover. Active provider is set via{" "}
           <code className="text-xs">PAYMENT_PROVIDER</code>.{" "}
-          <Link href="/admin/webhooks" className="underline hover:text-zinc-800">
+          <Link href="/admin/webhooks" className="underline hover:text-foreground">
             Webhook monitor
           </Link>
         </p>
       </div>
 
-      <section className="rounded-xl border border-zinc-200 bg-white p-5">
-        <dl className="divide-y divide-zinc-100 text-sm">
+      <section className="rounded-xl border border-[color:var(--outline)]/35 bg-[color:var(--surface-container)] p-5">
+        <dl className="divide-y divide-[color:var(--outline)]/20 text-sm">
           <div className="flex justify-between gap-6 py-3">
-            <dt className="text-zinc-500">Active PAYMENT_PROVIDER</dt>
+            <dt className="text-[color:var(--muted)]">Active PAYMENT_PROVIDER</dt>
             <dd className="font-mono text-xs">{String(activeProvider)}</dd>
           </div>
           <div className="flex justify-between gap-6 py-3">
-            <dt className="text-zinc-500">Database</dt>
+            <dt className="text-[color:var(--muted)]">Database</dt>
             <dd>
               <StatusPill ok={databaseStatus === "Connected"} label={databaseStatus} />
               {databaseError ? (
@@ -201,18 +201,18 @@ export default async function PaymentDiagnosticsPage() {
             </dd>
           </div>
           <div className="flex justify-between gap-6 py-3">
-            <dt className="text-zinc-500">Last refund (any provider)</dt>
+            <dt className="text-[color:var(--muted)]">Last refund (any provider)</dt>
             <dd className="text-right text-xs">
               {lastRefund ? (
                 <>
                   <div>{lastRefund.updatedAt.toISOString()}</div>
-                  <div className="text-zinc-500">
+                  <div className="text-[color:var(--muted)]">
                     {lastRefund.order.orderNumber} · {lastRefund.payment?.provider ?? "?"} ·{" "}
                     {lastRefund.status}
                   </div>
                 </>
               ) : (
-                <span className="text-zinc-400">None</span>
+                <span className="text-[color:var(--muted)]">None</span>
               )}
             </dd>
           </div>
@@ -266,12 +266,12 @@ export default async function PaymentDiagnosticsPage() {
             value: lastNexiWebhook ? (
               <span className="text-right text-xs">
                 <div>{lastNexiWebhook.receivedAt.toISOString()}</div>
-                <div className="text-zinc-500">
+                <div className="text-[color:var(--muted)]">
                   {lastNexiWebhook.eventType} · {lastNexiWebhook.status}
                 </div>
               </span>
             ) : (
-              <span className="text-xs text-zinc-400">None</span>
+              <span className="text-xs text-[color:var(--muted)]">None</span>
             ),
           },
           {
@@ -279,13 +279,13 @@ export default async function PaymentDiagnosticsPage() {
             value: lastNexiPayment ? (
               <span className="text-right text-xs">
                 <div>{lastNexiPayment.updatedAt.toISOString()}</div>
-                <div className="text-zinc-500">
+                <div className="text-[color:var(--muted)]">
                   {lastNexiPayment.order.orderNumber}
                   {lastNexiPayment.paymentMethod ? ` · ${lastNexiPayment.paymentMethod}` : ""}
                 </div>
               </span>
             ) : (
-              <span className="text-xs text-zinc-400">None</span>
+              <span className="text-xs text-[color:var(--muted)]">None</span>
             ),
           },
         ]}
@@ -321,12 +321,12 @@ export default async function PaymentDiagnosticsPage() {
             value: lastStripeWebhook ? (
               <span className="text-right text-xs">
                 <div>{lastStripeWebhook.receivedAt.toISOString()}</div>
-                <div className="text-zinc-500">
+                <div className="text-[color:var(--muted)]">
                   {lastStripeWebhook.eventType} · {lastStripeWebhook.status}
                 </div>
               </span>
             ) : (
-              <span className="text-xs text-zinc-400">None</span>
+              <span className="text-xs text-[color:var(--muted)]">None</span>
             ),
           },
           {
@@ -334,13 +334,13 @@ export default async function PaymentDiagnosticsPage() {
             value: lastStripePayment ? (
               <span className="text-right text-xs">
                 <div>{lastStripePayment.updatedAt.toISOString()}</div>
-                <div className="text-zinc-500">
+                <div className="text-[color:var(--muted)]">
                   {lastStripePayment.order.orderNumber}
                   {lastStripePayment.paymentMethod ? ` · ${lastStripePayment.paymentMethod}` : ""}
                 </div>
               </span>
             ) : (
-              <span className="text-xs text-zinc-400">None</span>
+              <span className="text-xs text-[color:var(--muted)]">None</span>
             ),
           },
         ]}

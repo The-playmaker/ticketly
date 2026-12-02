@@ -27,9 +27,9 @@ const fullNav = [
 const platformNav = [
   { href: "/admin/platform/organizations", label: "Organisasjoner" },
   { href: "/admin/platform/users", label: "Plattformbrukere" },
-  { href: "/admin/platform/readiness", label: "Readiness" },
+  { href: "/admin/platform/readiness", label: "Lanseringsklarhet" },
   { href: "/admin/platform/payments/diagnostics", label: "Betaling" },
-  { href: "/admin/platform/payments/reconciliation", label: "Reconcile" },
+  { href: "/admin/platform/payments/reconciliation", label: "Avstemming (Stripe)" },
 ];
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -82,7 +82,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
               </Link>
             ))}
             {platform ? (
-              <div className="mt-3 space-y-0.5 border-t border-[color:var(--outline)]/20 pt-3">
+              <div className="mt-3 flex flex-col gap-0.5 border-t border-[color:var(--outline)]/20 pt-3">
                 <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--muted)]">
                   Plattform
                 </p>
@@ -90,7 +90,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
                   <Link
                     key={item.href}
                     href={item.href}
-                    className="rounded-md px-3 py-2 text-[color:var(--accent-soft)] transition hover:bg-[color:var(--surface-high)]"
+                    className={navLinkClass}
                   >
                     {item.label}
                   </Link>

@@ -31,7 +31,7 @@ export function WebhookReplayButton({ webhookEventId }: { webhookEventId: string
       <Button type="button" size="sm" variant="secondary" disabled={loading} onClick={replay}>
         {loading ? "…" : "Replay"}
       </Button>
-      {msg ? <span className="text-xs text-zinc-500">{msg}</span> : null}
+      {msg ? <span className="text-xs text-[color:var(--muted)]">{msg}</span> : null}
     </div>
   );
 }

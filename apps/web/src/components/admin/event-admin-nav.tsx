@@ -21,7 +21,7 @@ export function EventAdminNav({ eventId }: { eventId: string }) {
 
   return (
     <nav
-      className="flex flex-wrap gap-1 border-b border-zinc-200 pb-3 text-sm"
+      className="flex flex-wrap gap-1 border-b border-[color:var(--outline)]/35 pb-3 text-sm"
       aria-label="Event admin"
     >
       {links.map((l) => {
@@ -36,8 +36,8 @@ export function EventAdminNav({ eventId }: { eventId: string }) {
             href={href}
             className={`min-h-11 rounded-md px-3 py-2 ${
               isActive
-                ? "bg-zinc-900 text-white"
-                : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
+                ? "bg-[color:var(--accent)]/15 text-foreground"
+                : "text-[color:var(--muted)] hover:bg-[color:var(--surface-high)] hover:text-foreground"
             }`}
           >
             {l.label}

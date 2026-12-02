@@ -100,14 +100,14 @@ export function CreateEventWizard({ organizationId, defaultServiceFee, currency 
   }
 
   return (
-    <div className="rounded-xl border border-zinc-200 bg-white p-6 shadow-sm">
-      <div className="mb-6 flex gap-2 text-xs font-medium text-zinc-500">
+    <div className="rounded-xl border border-[color:var(--outline)]/35 bg-[color:var(--surface-container)] p-6 shadow-sm">
+      <div className="mb-6 flex gap-2 text-xs font-medium text-[color:var(--muted)]">
         {[1, 2, 3, 4].map((n) => (
           <button
             key={n}
             type="button"
             onClick={() => setStep(n)}
-            className={`rounded-full px-3 py-1 ${step === n ? "bg-zinc-900 text-white" : "bg-zinc-100"}`}
+            className={`rounded-full px-3 py-1 ${step === n ? "bg-[color:var(--accent)]/15 text-foreground" : "bg-[color:var(--surface-high)]"}`}
           >
             Steg {n}
           </button>
@@ -125,7 +125,7 @@ export function CreateEventWizard({ organizationId, defaultServiceFee, currency 
             <Label htmlFor="desc">Beskrivelse</Label>
             <textarea
               id="desc"
-              className="mt-1 w-full rounded-md border border-zinc-300 px-3 py-2 text-sm"
+              className="mt-1 w-full rounded-md border border-[color:var(--outline)]/50 px-3 py-2 text-sm"
               rows={4}
               value={form.description}
               onChange={(e) => set("description", e.target.value)}
@@ -139,7 +139,7 @@ export function CreateEventWizard({ organizationId, defaultServiceFee, currency 
               onChange={(e) => set("coverImageUrl", e.target.value)}
               placeholder="https://..."
             />
-            <p className="mt-1 text-xs text-zinc-500">
+            <p className="mt-1 text-xs text-[color:var(--muted)]">
               Etter opprettelse kan du laste opp cover fra enheten under «Rediger arrangement».
             </p>
           </div>
@@ -194,7 +194,7 @@ export function CreateEventWizard({ organizationId, defaultServiceFee, currency 
       {step === 3 && (
         <div className="space-y-4">
           <h2 className="font-semibold">Billetter</h2>
-          <p className="text-sm text-zinc-500">
+          <p className="text-sm text-[color:var(--muted)]">
             Skill mellom total kapasitet og første release. Du kan frigjøre mer senere.
           </p>
           <div>
@@ -262,12 +262,12 @@ export function CreateEventWizard({ organizationId, defaultServiceFee, currency 
             />
             Publiser umiddelbart (åpne for salg)
           </label>
-          <div className="rounded-lg bg-zinc-50 p-4 text-sm">
+          <div className="rounded-lg bg-[color:var(--surface-high)] p-4 text-sm">
             <p className="font-medium">{form.name || "—"}</p>
-            <p className="text-zinc-600">
+            <p className="text-[color:var(--muted)]">
               {form.ticketName}: {form.priceKr} kr · Release {form.quantityReleased} / {form.quantityTotal}
             </p>
-            <p className="text-zinc-600">Kapasitet {form.capacity} · {form.city}</p>
+            <p className="text-[color:var(--muted)]">Kapasitet {form.capacity} · {form.city}</p>
           </div>
           {error ? <p className="text-sm text-red-600">{error}</p> : null}
           <div className="flex gap-2">
