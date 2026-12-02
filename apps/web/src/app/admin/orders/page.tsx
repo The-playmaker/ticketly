@@ -11,10 +11,16 @@ import { StatusPill, statusTone } from "@/components/ui/status-pill";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import type { Prisma } from "@prisma/client";
+import {
+  ORDER_LIST_VIEWS,
+  ORDER_LIST_VIEW_LABELS,
+  orderListStatusWhere,
+  resolveOrderListView,
+} from "@/lib/admin/order-list-filter";
 
 export const dynamic = "force-dynamic";
 
-type Props = { searchParams: Promise<{ q?: string }> };
+type Props = { searchParams: Promise<{ q?: string; vis?: string }> };
 
 function maskRef(ref: string | null | undefined) {
   if (!ref) return "—";
@@ -25,8 +31,9 @@ function maskRef(ref: string | null | undefined) {
 export default async function AdminOrdersPage({ searchParams }: Props) {
   const session = await auth();
   const scope = await resolveOrgScopeForUser(session!.user.id, session!.user.globalRole);
-  const { q: rawQ } = await searchParams;
+  const { q: rawQ, vis } = await searchParams;
   const q = rawQ?.trim() ?? "";
+  const view = resolveOrderListView(vis, q.length > 0);
 
   if (scope.mode === "none" && !scope.isPlatformAdmin) {
     return (
@@ -72,6 +79,7 @@ export default async function AdminOrdersPage({ searchParams }: Props) {
 
   const where: Prisma.OrderWhereInput = {
     ...orgFilter,
+    ...orderListStatusWhere(view),
     ...(searchOr ? { OR: searchOr } : {}),
   };
 
@@ -102,7 +110,32 @@ export default async function AdminOrdersPage({ searchParams }: Props) {
         }
       />
 
+      <nav className="flex flex-wrap gap-2" aria-label="Filtrer ordrer">
+        {ORDER_LIST_VIEWS.map((v) => {
+          const params = new URLSearchParams();
+          if (q) params.set("q", q);
+          params.set("vis", v);
+          const active = v === view;
+          return (
+            <Link
+              key={v}
+              href={`/admin/orders?${params.toString()}`}
+              aria-current={active ? "page" : undefined}
+              className={
+                active
+                  ? "rounded-full bg-[color:var(--accent)] px-3 py-1 text-sm font-medium text-[color:var(--background)]"
+                  : "rounded-full border border-[color:var(--outline)]/40 px-3 py-1 text-sm text-[color:var(--muted)] hover:text-foreground"
+              }
+            >
+              {ORDER_LIST_VIEW_LABELS[v]}
+            </Link>
+          );
+        })}
+      </nav>
+
       <form className="flex flex-col gap-2 sm:flex-row sm:flex-wrap" method="get">
+        {/* Keep an explicitly chosen view; otherwise searching covers all statuses */}
+        {vis ? <input type="hidden" name="vis" value={view} /> : null}
         <Input
           name="q"
           defaultValue={q}
