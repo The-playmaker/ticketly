@@ -12,11 +12,11 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import type { Prisma } from "@prisma/client";
 import {
-  ORDER_LIST_VIEWS,
-  ORDER_LIST_VIEW_LABELS,
+  PAYMENT_STATUS_LABELS,
   orderListStatusWhere,
   resolveOrderListView,
 } from "@/lib/admin/order-list-filter";
+import { OrderStatusTabs } from "@/components/admin/order-status-tabs";
 
 export const dynamic = "force-dynamic";
 
@@ -110,28 +110,7 @@ export default async function AdminOrdersPage({ searchParams }: Props) {
         }
       />
 
-      <nav className="flex flex-wrap gap-2" aria-label="Filtrer ordrer">
-        {ORDER_LIST_VIEWS.map((v) => {
-          const params = new URLSearchParams();
-          if (q) params.set("q", q);
-          params.set("vis", v);
-          const active = v === view;
-          return (
-            <Link
-              key={v}
-              href={`/admin/orders?${params.toString()}`}
-              aria-current={active ? "page" : undefined}
-              className={
-                active
-                  ? "rounded-full bg-[color:var(--accent)] px-3 py-1 text-sm font-medium text-[color:var(--background)]"
-                  : "rounded-full border border-[color:var(--outline)]/40 px-3 py-1 text-sm text-[color:var(--muted)] hover:text-foreground"
-              }
-            >
-              {ORDER_LIST_VIEW_LABELS[v]}
-            </Link>
-          );
-        })}
-      </nav>
+      <OrderStatusTabs basePath="/admin/orders" view={view} q={q} />
 
       <form className="flex flex-col gap-2 sm:flex-row sm:flex-wrap" method="get">
         {/* Keep an explicitly chosen view; otherwise searching covers all statuses */}
@@ -199,7 +178,7 @@ export default async function AdminOrdersPage({ searchParams }: Props) {
                       </p>
                       <div className="mt-1.5 flex flex-col items-end gap-1">
                         <StatusPill tone={statusTone(o.paymentStatus)}>
-                          {o.paymentStatus}
+                          {PAYMENT_STATUS_LABELS[o.paymentStatus]}
                         </StatusPill>
                       </div>
                     </div>
@@ -260,7 +239,7 @@ export default async function AdminOrdersPage({ searchParams }: Props) {
                       <td>
                         <div className="flex flex-wrap gap-1">
                           <StatusPill tone={statusTone(o.paymentStatus)}>
-                            {o.paymentStatus}
+                            {PAYMENT_STATUS_LABELS[o.paymentStatus]}
                           </StatusPill>
                           <StatusPill tone={statusTone(o.orderStatus)}>
                             {o.orderStatus}

@@ -51,15 +51,15 @@ export default async function PaymentReconciliationPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-xs font-medium uppercase tracking-wide text-zinc-500">
+        <p className="text-xs font-medium uppercase tracking-wide text-[color:var(--muted)]">
           Platform · Payments
         </p>
         <h1 className="mt-1 text-2xl font-semibold">Payment reconciliation</h1>
-        <p className="mt-1 text-sm text-zinc-500">
+        <p className="mt-1 text-sm text-[color:var(--muted)]">
           Stripe er autoritativ for betalingsstatus. Ticketly for ordre/billetter.{" "}
           <Link
             href="/admin/platform/payments/diagnostics"
-            className="underline hover:text-zinc-800"
+            className="underline hover:text-foreground"
           >
             Diagnostikk
           </Link>

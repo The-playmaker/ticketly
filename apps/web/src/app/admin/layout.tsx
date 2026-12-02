@@ -27,9 +27,9 @@ const fullNav = [
 const platformNav = [
   { href: "/admin/platform/organizations", label: "Organisasjoner" },
   { href: "/admin/platform/users", label: "Plattformbrukere" },
-  { href: "/admin/platform/readiness", label: "Readiness" },
+  { href: "/admin/platform/readiness", label: "Lanseringsklarhet" },
   { href: "/admin/platform/payments/diagnostics", label: "Betaling" },
-  { href: "/admin/platform/payments/reconciliation", label: "Reconcile" },
+  { href: "/admin/platform/payments/reconciliation", label: "Avstemming (Stripe)" },
 ];
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {

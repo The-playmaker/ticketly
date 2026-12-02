@@ -100,7 +100,7 @@ export function AdminMobileNav({
                     <Link
                       key={item.href}
                       href={item.href}
-                      className="block rounded-md px-3 py-2.5 text-[color:var(--accent-soft)] hover:bg-[color:var(--surface-high)]"
+                      className="block rounded-md px-3 py-2.5 text-[color:var(--muted)] hover:bg-[color:var(--surface-high)] hover:text-foreground"
                       onClick={() => setOpen(false)}
                     >
                       {item.label}
