@@ -138,6 +138,7 @@ export default async function EventSettingsPage({ params }: Props) {
         waitlistOnReleaseSoldOut={full.waitlistOnReleaseSoldOut}
         reminder24hEnabled={full.reminder24hEnabled}
         reminder3hEnabled={full.reminder3hEnabled}
+        requireAttendeeNames={full.requireAttendeeNames}
       />
 
       {platformAdmin ? (

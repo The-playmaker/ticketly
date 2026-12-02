@@ -98,6 +98,7 @@ function mockEvent(overrides: Partial<Event> = {}): Event {
     reminder24hEnabled: true,
     reminder3hEnabled: false,
     seriesId: null,
+    requireAttendeeNames: false,
     createdAt: now,
     updatedAt: now,
     ...overrides,

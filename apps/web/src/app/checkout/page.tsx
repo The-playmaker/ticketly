@@ -83,6 +83,16 @@ export default async function CheckoutPage({ searchParams }: Props) {
             items={items}
             estimatedTotal={pricing.total}
             ageLimit={event.ageLimit}
+            requireAttendeeNames={event.requireAttendeeNames}
+            ticketLines={items.map((i) => {
+              const tt = event.ticketTypes.find((t) => t.id === i.ticketTypeId);
+              return {
+                ticketTypeId: i.ticketTypeId,
+                name: tt?.name ?? "Billett",
+                quantity: i.quantity,
+                admissionCount: tt?.admissionCount ?? 1,
+              };
+            })}
             coverImageUrl={cover}
             seller={{
               legalName: sellerOrg.legalName ?? sellerOrg.name,

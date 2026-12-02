@@ -27,6 +27,15 @@ const bodySchema = checkoutContactSchema
     refundPolicyVersion: z.string().max(64).optional(),
     ageConfirmed: z.boolean().optional(),
     marketingOptIn: z.boolean().optional(),
+    attendeeNames: z
+      .array(
+        z.object({
+          ticketTypeId: z.string().min(1).max(64),
+          names: z.array(z.string().max(200)).max(200),
+        })
+      )
+      .max(20)
+      .optional(),
     utmSource: z.string().max(100).optional(),
     utmMedium: z.string().max(100).optional(),
     utmCampaign: z.string().max(100).optional(),
@@ -107,6 +116,7 @@ export async function POST(req: Request) {
       refundPolicyVersion: parsed.data.refundPolicyVersion,
       marketingOptIn: parsed.data.marketingOptIn,
       ageConfirmed: parsed.data.ageConfirmed,
+      attendeeNames: parsed.data.attendeeNames,
       attribution: {
         utmSource: parsed.data.utmSource,
         utmMedium: parsed.data.utmMedium,

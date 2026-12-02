@@ -11,6 +11,7 @@ const bodySchema = z.object({
   waitlistOnReleaseSoldOut: z.boolean().optional(),
   reminder24hEnabled: z.boolean().optional(),
   reminder3hEnabled: z.boolean().optional(),
+  requireAttendeeNames: z.boolean().optional(),
 });
 
 export async function PATCH(req: Request, ctx: Ctx) {
@@ -30,6 +31,9 @@ export async function PATCH(req: Request, ctx: Ctx) {
           : {}),
         ...(body.reminder3hEnabled !== undefined
           ? { reminder3hEnabled: body.reminder3hEnabled }
+          : {}),
+        ...(body.requireAttendeeNames !== undefined
+          ? { requireAttendeeNames: body.requireAttendeeNames }
           : {}),
       },
       user.id

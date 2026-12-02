@@ -24,6 +24,7 @@ import {
   type TicketAvailabilityPresentation,
 } from "@/lib/tickets/ticket-availability";
 import { TicketAvailabilityStatus } from "@/components/tickets/ticket-availability-status";
+import { AttendeeNamesFields, type TicketLine } from "@/components/checkout/attendee-names-fields";
 import {
   readPromoterRefClient,
   readRefFromSearchParams,
@@ -62,6 +63,8 @@ export function CheckoutForm({
   items,
   estimatedTotal,
   ageLimit,
+  requireAttendeeNames = false,
+  ticketLines = [],
   coverImageUrl,
   seller,
 }: {
@@ -71,6 +74,10 @@ export function CheckoutForm({
   items: { ticketTypeId: string; quantity: number }[];
   estimatedTotal: number;
   ageLimit?: number | null;
+  /** Buyer must name every ticket (event setting). */
+  requireAttendeeNames?: boolean;
+  /** Ticket type names + bundle size for the per-ticket name fields. */
+  ticketLines?: TicketLine[];
   /** Cache-busted cover URL shown on parent; kept for component consumers/tests. */
   coverImageUrl?: string | null;
   seller?: {
@@ -87,6 +94,9 @@ export function CheckoutForm({
     useState<TicketAvailabilityPresentation | null>(null);
   const [promoDiscount, setPromoDiscount] = useState(0);
   const [typoDismissed, setTypoDismissed] = useState<string | null>(null);
+  /** Extra attendee names keyed `${ticketTypeId}:${index}` (slot 0 overall = buyer). */
+  const [attendeeNames, setAttendeeNames] = useState<Record<string, string>>({});
+  const [attendeeError, setAttendeeError] = useState<string | null>(null);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(
@@ -115,6 +125,8 @@ export function CheckoutForm({
   });
 
   const watchedEmail = form.watch("email");
+  const watchedFirstName = form.watch("firstName");
+  const watchedLastName = form.watch("lastName");
   const typoHint = useMemo(() => {
     const hint = emailTypoHint(watchedEmail ?? "");
     if (!hint) return null;
@@ -173,6 +185,36 @@ export function CheckoutForm({
     }
   }
 
+  function buildAttendeeNames(values: FormValues) {
+    if (ticketLines.length === 0) return undefined;
+    const buyer = `${values.firstName} ${values.lastName}`.trim();
+    let slot = 0;
+    return ticketLines.map((line) => {
+      const count = line.quantity * Math.max(1, line.admissionCount || 1);
+      const names: string[] = [];
+      for (let i = 0; i < count; i++) {
+        const typed = attendeeNames[`${line.ticketTypeId}:${i}`]?.trim() ?? "";
+        names.push(slot === 0 ? buyer : typed);
+        slot++;
+      }
+      return { ticketTypeId: line.ticketTypeId, names };
+    });
+  }
+
+  function missingAttendeeNames(): number {
+    if (!requireAttendeeNames) return 0;
+    let slot = 0;
+    let missing = 0;
+    for (const line of ticketLines) {
+      const count = line.quantity * Math.max(1, line.admissionCount || 1);
+      for (let i = 0; i < count; i++) {
+        if (slot > 0 && !attendeeNames[`${line.ticketTypeId}:${i}`]?.trim()) missing++;
+        slot++;
+      }
+    }
+    return missing;
+  }
+
   async function pay(values: FormValues) {
     setLoading(true);
     setError(null);
@@ -207,6 +249,7 @@ export function CheckoutForm({
           refundPolicyVersion: LEGAL_VERSIONS.refundPolicy,
           ageConfirmed: ageLimit != null ? Boolean(values.ageConfirmed) : undefined,
           marketingOptIn: Boolean(values.marketingOptIn),
+          attendeeNames: buildAttendeeNames(values),
           utmSource: params.get("utm_source") ?? undefined,
           utmMedium: params.get("utm_medium") ?? undefined,
           utmCampaign: params.get("utm_campaign") ?? undefined,
@@ -305,6 +348,17 @@ export function CheckoutForm({
         <form
           className="space-y-4"
           onSubmit={form.handleSubmit((v) => {
+            const missing = missingAttendeeNames();
+            if (missing > 0) {
+              setAttendeeError(
+                missing === 1
+                  ? "Skriv inn navn på alle billettene (1 mangler)"
+                  : `Skriv inn navn på alle billettene (${missing} mangler)`
+              );
+              document.getElementById("attendee-names")?.scrollIntoView({ behavior: "smooth", block: "center" });
+              return;
+            }
+            setAttendeeError(null);
             setStep(3);
             void pay(v);
           })}
@@ -381,6 +435,17 @@ export function CheckoutForm({
             <Label htmlFor="phone">Telefon</Label>
             <Input id="phone" type="tel" {...form.register("phone")} />
           </div>
+          <AttendeeNamesFields
+            lines={ticketLines}
+            buyerName={`${watchedFirstName ?? ""} ${watchedLastName ?? ""}`.trim()}
+            required={requireAttendeeNames}
+            values={attendeeNames}
+            error={attendeeError}
+            onChange={(key, value) => {
+              setAttendeeNames((prev) => ({ ...prev, [key]: value }));
+              if (attendeeError) setAttendeeError(null);
+            }}
+          />
           <div className="flex gap-2">
             <div className="flex-1">
               <Label htmlFor="promoCode">Kampanjekode</Label>
