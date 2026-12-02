@@ -13,6 +13,10 @@ import { generateOrderNumber } from "@/lib/orders/order-number";
 import { generateOrderAccessToken } from "@/lib/tickets/token";
 import { AppError } from "@/lib/api-error";
 import {
+  normalizeAttendeeNames,
+  type AttendeeNamesInput,
+} from "@/lib/checkout/attendee-names";
+import {
   ReservationService,
   getAvailableQuantity,
   resolveUnitPrice,
@@ -164,6 +168,8 @@ export class OrderService {
     refundPolicyVersion?: string;
     marketingOptIn?: boolean;
     ageConfirmed?: boolean;
+    /** Optional per-ticket names (one array per ticket type). */
+    attendeeNames?: AttendeeNamesInput;
     attribution?: {
       utmSource?: string;
       utmMedium?: string;
@@ -200,6 +206,17 @@ export class OrderService {
       where: { eventId: input.eventId, id: { in: safeItems.map((i) => i.ticketTypeId) } },
       include: { priceTiers: true },
     });
+
+    // Validate names before anything is written (throws 400 if required and missing)
+    const holderNamesByType = normalizeAttendeeNames(
+      safeItems.map((i) => ({
+        ticketTypeId: i.ticketTypeId,
+        quantity: i.quantity,
+        admissionCount: ticketTypes.find((t) => t.id === i.ticketTypeId)?.admissionCount ?? 1,
+      })),
+      input.attendeeNames,
+      event.requireAttendeeNames
+    );
 
     for (const tt of ticketTypes) {
       if (!tt.isPubliclyPurchasable) {
@@ -335,6 +352,7 @@ export class OrderService {
           utmTerm: input.attribution?.utmTerm?.slice(0, 100),
           items: {
             create: pricing.lines.map((line) => ({
+              holderNames: holderNamesByType.get(line.ticketTypeId) ?? [],
               ticketTypeId: line.ticketTypeId,
               quantity: line.quantity,
               unitPrice: line.unitPrice,

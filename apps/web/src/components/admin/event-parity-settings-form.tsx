@@ -9,17 +9,20 @@ export function EventParitySettingsForm({
   waitlistOnReleaseSoldOut,
   reminder24hEnabled,
   reminder3hEnabled,
+  requireAttendeeNames,
 }: {
   eventId: string;
   waitlistEnabled: boolean;
   waitlistOnReleaseSoldOut: boolean;
   reminder24hEnabled: boolean;
   reminder3hEnabled: boolean;
+  requireAttendeeNames: boolean;
 }) {
   const [waitlist, setWaitlist] = useState(waitlistEnabled);
   const [waitlistRelease, setWaitlistRelease] = useState(waitlistOnReleaseSoldOut);
   const [r24, setR24] = useState(reminder24hEnabled);
   const [r3, setR3] = useState(reminder3hEnabled);
+  const [names, setNames] = useState(requireAttendeeNames);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -36,6 +39,7 @@ export function EventParitySettingsForm({
           waitlistOnReleaseSoldOut: waitlistRelease,
           reminder24hEnabled: r24,
           reminder3hEnabled: r3,
+          requireAttendeeNames: names,
         }),
       });
       if (!res.ok) {
@@ -53,7 +57,23 @@ export function EventParitySettingsForm({
       onSubmit={save}
       className="space-y-4 rounded-xl border border-[color:var(--outline)]/35 bg-[color:var(--surface-container)] p-5 text-sm"
     >
-      <h2 className="font-medium">Venteliste & påminnelser</h2>
+      <h2 className="font-medium">Checkout, venteliste & påminnelser</h2>
+
+      <label className="flex items-start gap-2">
+        <input
+          type="checkbox"
+          className="mt-0.5"
+          checked={names}
+          onChange={(e) => setNames(e.target.checked)}
+        />
+        <span>
+          Krev navn på alle billetter
+          <span className="block text-xs text-[color:var(--muted)]">
+            Kjøper må skrive navn på hver person. Av: navnefelt er valgfrie, og tomme felt får
+            kjøperens navn.
+          </span>
+        </span>
+      </label>
 
       <label className="flex items-center gap-2">
         <input type="checkbox" checked={waitlist} onChange={(e) => setWaitlist(e.target.checked)} />

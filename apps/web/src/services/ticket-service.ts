@@ -17,6 +17,7 @@ import {
 import { sendOrderConfirmationEmail, sendTicketDeliveryEmail } from "@/lib/email/templates";
 import { formatEventDateTime } from "@/lib/time";
 import { withCoverCacheBust } from "@/lib/media/cover-url";
+import { holderNameFor } from "@/lib/checkout/attendee-names";
 import { assertTicketTransition } from "@/services/ticket-state-machine";
 import { writeAuditLog } from "@/lib/audit";
 import { AppError } from "@/lib/api-error";
@@ -177,7 +178,11 @@ export class TicketService {
               orderItemId: item.id,
               eventId: order.eventId,
               ticketTypeId: item.ticketTypeId,
-              holderName: `${order.customerFirstName} ${order.customerLastName}`,
+              holderName: holderNameFor(
+                item.holderNames,
+                i,
+                `${order.customerFirstName} ${order.customerLastName}`
+              ),
               holderEmail: order.customerEmail,
               status: TicketStatus.VALID,
             },

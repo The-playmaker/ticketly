@@ -504,6 +504,8 @@ model Event {
   /// Transactional event reminders (not marketing)
   reminder24hEnabled   Boolean         @default(true)
   reminder3hEnabled    Boolean         @default(false)
+  /// Checkout: buyer must enter a name for every ticket (not just their own)
+  requireAttendeeNames Boolean         @default(false)
   seriesId             String?
   createdAt            DateTime        @default(now())
   updatedAt            DateTime        @updatedAt
@@ -880,6 +882,8 @@ model OrderItem {
   tax          Int    @default(0)
   total        Int
   name         String // snapshot of ticket type name
+  /// Names entered at checkout, one per issued ticket (empty → buyer's name)
+  holderNames  String[] @default([])
 
   order      Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
   ticketType TicketType @relation(fields: [ticketTypeId], references: [id], onDelete: Restrict)
