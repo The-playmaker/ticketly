@@ -22,3 +22,18 @@ describe("admin order list filter", () => {
     expect(resolveOrderListView("tull", false)).toBe("betalt");
   });
 });
+
+import { countOrdersByView } from "@/lib/admin/order-list-filter";
+
+describe("countOrdersByView", () => {
+  it("sums statuses into tab counts", () => {
+    const counts = countOrdersByView([
+      { paymentStatus: "PAID", _count: { _all: 5 } },
+      { paymentStatus: "REFUNDED", _count: { _all: 1 } },
+      { paymentStatus: "FAILED", _count: { _all: 2 } },
+      { paymentStatus: "CANCELLED", _count: { _all: 1 } },
+      { paymentStatus: "PENDING", _count: { _all: 7 } },
+    ]);
+    expect(counts).toEqual({ betalt: 6, feilet: 3, "ikke-fullfort": 7, alle: 16 });
+  });
+});

@@ -54,3 +54,35 @@ export function orderListStatusWhere(view: OrderListView): Prisma.OrderWhereInpu
       return {};
   }
 }
+
+/** Norwegian labels for payment status pills in admin tables. */
+export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
+  PENDING: "Ikke fullført",
+  AUTHORIZED: "Autorisert",
+  PAID: "Betalt",
+  FAILED: "Feilet",
+  CANCELLED: "Kansellert",
+  REFUNDED: "Refundert",
+  PARTIALLY_REFUNDED: "Delvis refundert",
+  REVIEW_REQUIRED: "Må sjekkes",
+};
+
+/** Count orders per tab from a paymentStatus groupBy result. */
+export function countOrdersByView(
+  groups: { paymentStatus: PaymentStatus; _count: { _all: number } }[]
+): Record<OrderListView, number> {
+  const counts: Record<OrderListView, number> = {
+    betalt: 0,
+    feilet: 0,
+    "ikke-fullfort": 0,
+    alle: 0,
+  };
+  for (const g of groups) {
+    const n = g._count._all;
+    counts.alle += n;
+    if (FAILED_PAYMENT_STATUSES.includes(g.paymentStatus)) counts.feilet += n;
+    else if (PENDING_PAYMENT_STATUSES.includes(g.paymentStatus)) counts["ikke-fullfort"] += n;
+    else counts.betalt += n;
+  }
+  return counts;
+}

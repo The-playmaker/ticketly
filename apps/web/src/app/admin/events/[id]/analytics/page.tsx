@@ -64,14 +64,14 @@ export default async function EventAnalyticsPage({ params }: Props) {
 
   return (
     <div className="space-y-6">
-      <p className="text-sm text-zinc-500">
+      <p className="text-sm text-[color:var(--muted)]">
         Kun ekte data. Tomme tall betyr ingen tracking ennå — ikke mock-verdier.
       </p>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {cards.map((c) => (
-          <Card key={c.label} className="border-zinc-200 bg-white">
+          <Card key={c.label} className="border-[color:var(--outline)]/35 bg-[color:var(--surface-container)]">
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-zinc-500">{c.label}</CardTitle>
+              <CardTitle className="text-sm font-medium text-[color:var(--muted)]">{c.label}</CardTitle>
             </CardHeader>
             <CardContent>
               <p className="text-2xl font-semibold">{c.value}</p>
@@ -80,13 +80,13 @@ export default async function EventAnalyticsPage({ params }: Props) {
         ))}
       </div>
 
-      <section className="rounded-xl border border-zinc-200 bg-white p-5">
-        <h2 className="text-sm font-medium text-zinc-500">Trafikk / UTM (betalte ordrer)</h2>
+      <section className="rounded-xl border border-[color:var(--outline)]/35 bg-[color:var(--surface-container)] p-5">
+        <h2 className="text-sm font-medium text-[color:var(--muted)]">Trafikk / UTM (betalte ordrer)</h2>
         {utmRows.length === 0 ? (
-          <p className="mt-3 text-sm text-zinc-500">NOT YET AVAILABLE — ingen UTM på betalte ordrer</p>
+          <p className="mt-3 text-sm text-[color:var(--muted)]">NOT YET AVAILABLE — ingen UTM på betalte ordrer</p>
         ) : (
           <table className="mt-3 w-full text-left text-sm">
-            <thead className="text-zinc-500">
+            <thead className="text-[color:var(--muted)]">
               <tr>
                 <th className="py-2">utm_source</th>
                 <th className="py-2">Ordrer</th>
@@ -95,7 +95,7 @@ export default async function EventAnalyticsPage({ params }: Props) {
             </thead>
             <tbody>
               {utmRows.map((r) => (
-                <tr key={r.utmSource ?? "null"} className="border-t border-zinc-100">
+                <tr key={r.utmSource ?? "null"} className="border-t border-[color:var(--outline)]/20">
                   <td className="py-2">{r.utmSource ?? "—"}</td>
                   <td className="py-2">{r._count}</td>
                   <td className="py-2">{formatMoney(r._sum.total ?? 0)}</td>
