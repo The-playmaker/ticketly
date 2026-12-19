@@ -80,13 +80,18 @@ export function previousFromCheckIn(
   };
 }
 
+/**
+ * Relations needed on every scan. The previous successful check-in is only
+ * needed for ALREADY_USED, so it is loaded separately (saves 1–2 DB round
+ * trips on the hot path — a normal, valid scan).
+ */
 export const ticketInclude = {
   ticketType: true,
   event: true,
-  checkIns: {
-    where: { result: CheckInResult.SUCCESS },
-    orderBy: { checkedInAt: "desc" as const },
-    take: 1,
-    include: { staff: { select: { name: true } } },
-  },
 };
+
+export const previousCheckInQuery = (ticketId: string) => ({
+  where: { ticketId, result: CheckInResult.SUCCESS },
+  orderBy: { checkedInAt: "desc" as const },
+  select: { checkedInAt: true, deviceId: true, staff: { select: { name: true } } },
+});
