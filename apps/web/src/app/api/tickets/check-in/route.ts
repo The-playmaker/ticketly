@@ -12,33 +12,33 @@ import { canAccessAssignedEvent } from "@/lib/auth/event-access";
 import { prisma } from "@/lib/db";
 import { clientIp, rateLimit } from "@/lib/security/rate-limit";
 import { verifyMobileSession } from "@/app/api/mobile/auth/login/route";
-import { jsonError } from "@/lib/api-error";
+import { AppError, jsonError } from "@/lib/api-error";
 import { looksLikeDynamicQrCredential } from "@/lib/tickets/dynamic-qr";
 import type { CheckInEventAccess } from "@/services/check-in-service";
+import {
+  SCANNER_EVENT_TTL_MS,
+  SCANNER_USER_TTL_MS,
+  createTtlCache,
+} from "@/lib/auth/scanner-cache";
 
-function eventAccessFor(
-  user: AuthUser & { eventAssignments?: { eventId: string }[] }
-): CheckInEventAccess {
-  return {
-    canAccessEvent: (event) =>
-      canScanTickets(user, event.organizationId) &&
-      canAccessAssignedEvent(user, event),
-  };
-}
+type ScannerUser = AuthUser & { eventAssignments?: { eventId: string }[] };
 
-async function resolveUser(
-  req: Request
-): Promise<AuthUser & { eventAssignments?: { eventId: string }[] }> {
-  const mobileId = await verifyMobileSession(req.headers.get("authorization"));
-  if (mobileId) {
-    const user = await prisma.user.findUniqueOrThrow({
-      where: { id: mobileId },
+const userCache = createTtlCache<ScannerUser | null>(SCANNER_USER_TTL_MS);
+const eventCache = createTtlCache<{ id: string; organizationId: string } | null>(
+  SCANNER_EVENT_TTL_MS
+);
+
+/** Staff + active memberships + event assignments, cached briefly per instance. */
+function loadScannerUser(userId: string): Promise<ScannerUser | null> {
+  return userCache.get(userId, async () => {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
       include: {
         memberships: { where: { isActive: true } },
         eventAssignments: { select: { eventId: true } },
       },
     });
-    if (!user.isActive) throw new AuthorizationError("Unauthorized");
+    if (!user?.isActive) return null;
     return {
       id: user.id,
       email: user.email,
@@ -48,28 +48,37 @@ async function resolveUser(
       memberships: user.memberships,
       eventAssignments: user.eventAssignments,
     };
-  }
-  const session = await getOptionalSession();
-  if (!session) throw new AuthorizationError("Unauthorized");
-  // Always reload memberships + assignments from DB so scanner access
-  // reflects EventAssignment / role changes without waiting on a stale JWT.
-  const fresh = await prisma.user.findUnique({
-    where: { id: session.id },
-    include: {
-      memberships: { where: { isActive: true } },
-      eventAssignments: { select: { eventId: true } },
-    },
   });
-  if (!fresh?.isActive) throw new AuthorizationError("Unauthorized");
+}
+
+async function loadEventOrg(eventId: string) {
+  const event = await eventCache.get(eventId, () =>
+    prisma.event.findUnique({
+      where: { id: eventId },
+      select: { id: true, organizationId: true },
+    })
+  );
+  if (!event) throw new AppError("NOT_FOUND", "Arrangement ikke funnet", 404);
+  return event;
+}
+
+function eventAccessFor(user: ScannerUser): CheckInEventAccess {
   return {
-    id: fresh.id,
-    email: fresh.email,
-    name: fresh.name,
-    globalRole: fresh.globalRole,
-    isActive: fresh.isActive,
-    memberships: fresh.memberships,
-    eventAssignments: fresh.eventAssignments,
+    canAccessEvent: (event) =>
+      canScanTickets(user, event.organizationId) &&
+      canAccessAssignedEvent(user, event),
   };
+}
+
+async function resolveUser(req: Request): Promise<ScannerUser> {
+  const mobileId = await verifyMobileSession(req.headers.get("authorization"));
+  const userId = mobileId ?? (await getOptionalSession())?.id;
+  if (!userId) throw new AuthorizationError("Unauthorized");
+  // Memberships + assignments come from the DB (not a possibly stale JWT),
+  // cached for SCANNER_USER_TTL_MS so a busy door does not re-read them per scan.
+  const user = await loadScannerUser(userId);
+  if (!user) throw new AuthorizationError("Unauthorized");
+  return user;
 }
 
 /**
@@ -101,10 +110,7 @@ export async function POST(req: Request) {
       if (!parsed.success) {
         return NextResponse.json({ error: "Ugyldig data" }, { status: 400 });
       }
-      const event = await prisma.event.findUniqueOrThrow({
-        where: { id: parsed.data.eventId },
-        select: { id: true, organizationId: true },
-      });
+      const event = await loadEventOrg(parsed.data.eventId);
       if (
         !canScanTickets(user, event.organizationId) ||
         !canAccessAssignedEvent(user, event)
@@ -137,10 +143,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Ugyldig data" }, { status: 400 });
     }
 
-    const event = await prisma.event.findUniqueOrThrow({
-      where: { id: parsed.data.eventId },
-      select: { id: true, organizationId: true },
-    });
+    const event = await loadEventOrg(parsed.data.eventId);
     if (
       !canScanTickets(user, event.organizationId) ||
       !canAccessAssignedEvent(user, event)
