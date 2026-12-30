@@ -8,6 +8,7 @@ const links = [
   { suffix: "/edit", label: "Rediger" },
   { suffix: "/orders", label: "Ordrer" },
   { suffix: "/attendees", label: "Deltakere" },
+  { suffix: "/tables", label: "Bord" },
   { suffix: "/waitlist", label: "Venteliste" },
   { suffix: "/promoters", label: "Promotører" },
   { suffix: "/analytics", label: "Analyse" },

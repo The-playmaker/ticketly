@@ -529,6 +529,7 @@ model Event {
   ticketBatches      TicketBatch[]
   reminderJobs       EventReminderJob[]
 
+  tableAssignments TableAssignment[]
   @@unique([organizationId, slug])
   @@index([slug])
   @@index([status])
@@ -861,6 +862,7 @@ model Order {
   reservations TicketReservation[]
   snapshot     OrderSnapshot?
 
+  tableAssignment  TableAssignment?
   @@index([orderNumber])
   @@index([accessToken])
   @@index([customerEmail])
@@ -1090,6 +1092,7 @@ model GuestListEntry {
   ticketType TicketType? @relation(fields: [ticketTypeId], references: [id], onDelete: SetNull)
   createdBy  User?       @relation("GuestListCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
 
+  tableAssignment TableAssignment?
   @@index([eventId])
   @@index([email])
   @@index([phone])
@@ -1455,3 +1458,24 @@ model WalletPass {
   @@unique([ticketId, provider])
   @@index([status])
 }
+
+/// Table seating for an event: one row per order or guest-list entry placed
+/// at a table ("12", "VIP 3"). Created lazily (see ensure-table-assignment.ts).
+model TableAssignment {
+  id               String   @id @default(cuid())
+  eventId          String
+  orderId          String?  @unique
+  guestListEntryId String?  @unique
+  tableLabel       String
+  note             String?
+  updatedById      String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  event          Event           @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  order          Order?          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  guestListEntry GuestListEntry? @relation(fields: [guestListEntryId], references: [id], onDelete: Cascade)
+
+  @@index([eventId, tableLabel])
+}
+
