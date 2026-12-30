@@ -55,7 +55,7 @@ export function OrderRefundPanel({
       }
       setMsg({
         ok: true,
-        text: `Refundert ${data.refunded} billett(er) – ${kr(data.amount, data.currency)}. Kunden får pengene i løpet av 5–10 virkedager.`,
+        text: `Refundert ${data.refunded} billett(er) – ${kr(data.amount, data.currency)}. Kunden har fått e-post og får pengene i løpet av 5–10 virkedager.`,
       });
       setConfirming(false);
       setQty(1);
@@ -121,7 +121,7 @@ export function OrderRefundPanel({
 
       <p className="mt-3 text-sm">
         Refunderer <strong>{qty}</strong> billett(er) · ca. <strong>{kr(amount, currency)}</strong> tilbake
-        til kunden · kunden beholder {keep} billett(er).
+        til kunden · kunden beholder {keep} billett(er). Kunden får e-post om refusjonen automatisk.
       </p>
 
       <div className="mt-3 flex flex-wrap gap-2">

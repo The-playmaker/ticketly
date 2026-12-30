@@ -11,6 +11,8 @@ import { writeAuditLog } from "@/lib/audit";
 import { sendRefundEmail } from "@/lib/email/templates";
 import { assertTicketTransition } from "@/services/ticket-state-machine";
 import { AppError } from "@/lib/api-error";
+import { formatEventDateTime } from "@/lib/time";
+import { withCoverCacheBust } from "@/lib/media/cover-url";
 
 export class RefundService {
   static async refundOrder(input: {
@@ -262,12 +264,32 @@ export class RefundService {
     });
 
     try {
+      const remainingTickets = await prisma.ticket.count({
+        where: {
+          orderId: order.id,
+          status: { in: [TicketStatus.VALID, TicketStatus.CHECKED_IN, TicketStatus.TRANSFERRED] },
+        },
+      });
+      const org = order.organization;
       await sendRefundEmail({
         to: order.customerEmail,
         customerName: `${order.customerFirstName} ${order.customerLastName}`,
         orderNumber: order.orderNumber,
         amount: refundAmount,
         currency: order.currency,
+        eventName: order.event.name,
+        eventWhen: formatEventDateTime(order.event.startsAt, order.event.timezone),
+        refundedTickets: ticketsToRefund.length,
+        remainingTickets,
+        ticketsUrl: order.accessToken
+          ? `${process.env.APP_URL ?? "http://localhost:3456"}/orders/${order.orderNumber}?t=${order.accessToken}`
+          : undefined,
+        sellerName: org.legalName ?? org.name,
+        supportEmail: org.customerServiceEmail ?? org.contactEmail,
+        supportPhone: org.customerServicePhone,
+        coverImageUrl: withCoverCacheBust(order.event.coverImageUrl, order.event.updatedAt),
+        orderId: order.id,
+        eventId: order.eventId,
       });
     } catch (err) {
       console.error("Failed to send refund email", err);
