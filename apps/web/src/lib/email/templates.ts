@@ -257,41 +257,81 @@ export async function sendRefundEmail(params: {
   amount: number;
   currency: string;
   eventName?: string;
+  eventWhen?: string;
+  /** Tickets refunded now. */
+  refundedTickets?: number;
+  /** Tickets still valid on the order after this refund (0 = fully refunded). */
+  remainingTickets?: number;
+  /** Link to remaining tickets (shown only for partial refunds). */
+  ticketsUrl?: string;
+  sellerName?: string;
   supportEmail?: string | null;
   supportPhone?: string | null;
+  coverImageUrl?: string | null;
   orderId?: string;
   eventId?: string;
 }) {
-  const subject = `Refusjon startet – ordre ${params.orderNumber}`;
   const amount = formatMoney(params.amount, params.currency);
+  const remaining = params.remainingTickets ?? 0;
+  const partial = remaining > 0;
+  const n = params.refundedTickets;
+  const ticketWord = (k: number) => (k === 1 ? "billett" : "billetter");
+  const what =
+    n != null ? `${n} ${ticketWord(n)}` : partial ? "deler av ordren" : "ordren din";
+
+  const title = partial ? "Delvis refusjon" : "Refusjon bekreftet";
+  const subject = params.eventName
+    ? `${title} – ${params.eventName}`
+    : `${title} – ordre ${params.orderNumber}`;
+
+  const moneyLine =
+    "Pengene sendes tilbake til kortet eller betalingsmåten du brukte. Det tar vanligvis 5–10 virkedager før beløpet er synlig, avhengig av banken din.";
+  const invalidLine = partial
+    ? `De refunderte billettene er ugyldige og kan ikke brukes. Du har fortsatt ${remaining} gyldig${remaining === 1 ? "" : "e"} ${ticketWord(remaining)} – ${remaining === 1 ? "den" : "de"} gjelder som før.`
+    : "Billettene er nå ugyldige og kan ikke brukes ved inngangen.";
 
   const text = `Hei ${params.customerName},
 
-Vi har startet refusjon på ${amount} for ordre ${params.orderNumber}.
-${params.eventName ? `Arrangement: ${params.eventName}\n` : ""}
-Tilbakebetaling sendes til samme betalingsmåte der dette er mulig. Det kan ta noen virkedager før beløpet er synlig.
+Vi har refundert ${what} for ordre ${params.orderNumber}.
+${params.eventName ? `Arrangement: ${params.eventName}\n` : ""}${params.eventWhen ? `Tid: ${params.eventWhen}\n` : ""}Refundert beløp: ${amount}
 
+${moneyLine}
+
+${invalidLine}
+${partial && params.ticketsUrl ? `\nVis gjenværende billetter: ${params.ticketsUrl}\n` : ""}
 ${footerTextBlock({
   supportEmail: params.supportEmail,
   supportPhone: params.supportPhone,
+  sellerName: params.sellerName,
 })}`;
 
   const bodyHtml = `
 <p style="margin:0 0 12px;">Hei ${escapeHtml(params.customerName)},</p>
-<p style="margin:0 0 12px;">Vi har startet refusjon for ordren din.</p>
+<p style="margin:0 0 12px;">Vi har refundert ${escapeHtml(what)} for ordren din.</p>
 ${detailListHtml([
   { label: "Ordrenummer", value: params.orderNumber, strong: true },
   { label: "Arrangement", value: params.eventName ?? "" },
+  { label: "Tid", value: params.eventWhen ?? "" },
+  { label: "Refundert", value: n != null ? `${n} ${ticketWord(n)}` : "" },
   { label: "Beløp", value: amount, strong: true },
+  ...(partial
+    ? [{ label: "Gyldige billetter igjen", value: String(remaining), strong: true }]
+    : []),
 ])}
-<p style="margin:12px 0 0;">Tilbakebetaling sendes til samme betalingsmåte der dette er mulig. Det kan ta noen virkedager før beløpet er synlig.</p>`;
+<p style="margin:12px 0 0;">${escapeHtml(moneyLine)}</p>
+<p style="margin:12px 0 0;">${escapeHtml(invalidLine)}</p>`;
 
   const html = wrapEmailHtml({
-    preheader: `Refusjon på ${amount} for ordre ${params.orderNumber}`,
-    title: "Refusjon startet",
+    preheader: `${amount} refundert for ordre ${params.orderNumber}`,
+    title,
     bodyHtml,
+    ...(partial && params.ticketsUrl
+      ? { cta: { href: params.ticketsUrl, label: "Vis gjenværende billetter" } }
+      : {}),
     supportEmail: params.supportEmail,
     supportPhone: params.supportPhone,
+    sellerName: params.sellerName,
+    coverImageUrl: params.coverImageUrl,
   });
 
   return deliver({
