@@ -72,9 +72,32 @@ export async function listStaffEvents(user: StaffUser) {
   return filterEventsByAssignment(allowedUser, events);
 }
 
+/**
+ * One event for the staff view. Admins / event managers (and super admins)
+ * may open any event of their organization they can access in admin — no
+ * date or status window. Bar / runner: assigned (or all, if none assigned)
+ * events that are not draft/cancelled.
+ */
+export async function findStaffEvent(user: StaffUser, eventId: string) {
+  const listed = (await listStaffEvents(user)).find((e) => e.id === eventId);
+  if (listed) return listed;
+
+  const event = await prisma.event.findUnique({
+    where: { id: eventId },
+    select: { id: true, name: true, startsAt: true, timezone: true, organizationId: true, status: true },
+  });
+  if (!event) return null;
+  if (isSuperAdmin(user)) return event;
+
+  const membership = user.memberships.find((m) => m.organizationId === event.organizationId);
+  if (!membership || !STAFF_VIEW_ROLES.includes(membership.role)) return null;
+  if (filterEventsByAssignment(user, [event]).length !== 1) return null;
+  if (membership.role === OrgRole.BAR_STAFF && !VISIBLE_STATUSES.includes(event.status)) return null;
+  return event;
+}
+
 export async function requireStaffEvent(user: StaffUser, eventId: string) {
-  const events = await listStaffEvents(user);
-  const event = events.find((e) => e.id === eventId);
+  const event = await findStaffEvent(user, eventId);
   if (!event) notFound();
   return event;
 }

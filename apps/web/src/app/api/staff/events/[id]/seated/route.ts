@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { AppError, jsonError } from "@/lib/api-error";
 import { writeAuditLog } from "@/lib/audit";
 import { clientIp } from "@/lib/security/rate-limit";
-import { listStaffEvents } from "@/lib/staff/staff-access";
+import { findStaffEvent } from "@/lib/staff/staff-access";
 import { ensureTableAssignmentTable } from "@/lib/tables/ensure-table-assignment";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -33,7 +33,7 @@ export async function POST(req: Request, ctx: Ctx) {
       },
     });
     if (!user?.isActive) throw new AppError("UNAUTHORIZED", "Logg inn på nytt", 401);
-    const event = (await listStaffEvents(user)).find((e) => e.id === id);
+    const event = await findStaffEvent(user, id);
     if (!event) throw new AppError("FORBIDDEN", "Ingen tilgang til dette arrangementet", 403);
 
     const parsed = bodySchema.safeParse(await req.json());
