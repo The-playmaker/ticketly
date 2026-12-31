@@ -33,14 +33,32 @@ const STATEMENTS = [
   EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
 ];
 
+/** «Kommet til bordet» marked by bar / runner (separate from door check-in). */
+const SEATED_COLUMNS = [
+  `ALTER TABLE "TableAssignment" ADD COLUMN IF NOT EXISTS "seatedAt" TIMESTAMP(3)`,
+  `ALTER TABLE "TableAssignment" ADD COLUMN IF NOT EXISTS "seatedById" TEXT`,
+];
+
+async function ensureSeatedColumns() {
+  const cols = await prisma.$queryRaw<{ n: number }[]>`
+    SELECT 1 AS n FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'TableAssignment' AND column_name = 'seatedById'
+  `;
+  if (cols.length) return;
+  for (const sql of SEATED_COLUMNS) await prisma.$executeRawUnsafe(sql);
+}
+
 let ready: Promise<void> | null = null;
 
 async function run() {
   const exists = await prisma.$queryRaw<{ t: string | null }[]>`
     SELECT to_regclass('public."TableAssignment"')::text AS t
   `;
-  if (exists[0]?.t) return;
-  for (const sql of STATEMENTS) {
+  if (exists[0]?.t) {
+    await ensureSeatedColumns();
+    return;
+  }
+  for (const sql of [...STATEMENTS, ...SEATED_COLUMNS]) {
     try {
       await prisma.$executeRawUnsafe(sql);
     } catch (e) {

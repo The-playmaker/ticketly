@@ -39,6 +39,10 @@ export type TableBookingRow = {
   manual: boolean;
   tableLabel: string | null;
   note: string | null;
+  /** TableAssignment id (needed to mark the group as arrived at the table). */
+  assignmentId: string | null;
+  /** Marked «Kommet» by bar / runner. Counts the whole group as arrived. */
+  seated: boolean;
 };
 
 const LIVE_TICKETS: TicketStatus[] = [
@@ -79,7 +83,7 @@ export async function loadTableBookings(
           },
         },
         tickets: { select: { status: true } },
-        tableAssignment: { select: { tableLabel: true, note: true } },
+        tableAssignment: { select: { id: true, tableLabel: true, note: true } },
       },
       orderBy: { createdAt: "asc" },
     }),
@@ -94,11 +98,20 @@ export async function loadTableBookings(
         partySize: true,
         checkedInAt: true,
         ticketType: { select: { name: true, admissionCount: true } },
-        tableAssignment: { select: { tableLabel: true, note: true } },
+        tableAssignment: { select: { id: true, tableLabel: true, note: true } },
       },
       orderBy: { createdAt: "asc" },
     }),
   ]);
+
+  const seatedRows = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT "id" FROM "TableAssignment" WHERE "eventId" = ${eventId} AND "seatedAt" IS NOT NULL
+  `;
+  const seatedIds = new Set(seatedRows.map((r) => r.id));
+  const seatInfo = (a: { id: string } | null) => {
+    const seated = !!a && seatedIds.has(a.id);
+    return { assignmentId: a?.id ?? null, seated };
+  };
 
   const rows: TableBookingRow[] = [];
 
@@ -118,11 +131,14 @@ export async function loadTableBookings(
       reference: o.orderNumber,
       products: o.items.map((i) => `${i.ticketType?.name ?? i.name} × ${i.quantity}`).join(", "),
       pax: live.length,
-      checkedIn: live.filter((t) => t.status === TicketStatus.CHECKED_IN).length,
+      checkedIn: seatInfo(o.tableAssignment).seated
+        ? live.length
+        : live.filter((t) => t.status === TicketStatus.CHECKED_IN).length,
       isTableBooking,
       manual: false,
       tableLabel: o.tableAssignment?.tableLabel ?? null,
       note: o.tableAssignment?.note ?? null,
+      ...seatInfo(o.tableAssignment),
     });
   }
 
@@ -142,11 +158,12 @@ export async function loadTableBookings(
         ? "Manuell bordbooking"
         : [g.ticketType?.name, g.comment].filter(Boolean).join(" · ") || "Gjesteliste",
       pax: g.partySize,
-      checkedIn: g.checkedInAt ? g.partySize : 0,
+      checkedIn: g.checkedInAt || seatInfo(g.tableAssignment).seated ? g.partySize : 0,
       isTableBooking,
       manual,
       tableLabel: g.tableAssignment?.tableLabel ?? null,
       note: g.tableAssignment?.note ?? null,
+      ...seatInfo(g.tableAssignment),
     });
   }
 

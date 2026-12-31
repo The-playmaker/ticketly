@@ -85,6 +85,7 @@ export default async function EventTablesPage({ params, searchParams }: Props) {
           saved={floor.saved}
           rows={rows}
           canEdit
+          canSeat
           venueName={floor.venueName}
           editorHref={`/admin/venues/edit?org=${encodeURIComponent(floor.organizationId)}&name=${encodeURIComponent(floor.venueName)}&back=${encodeURIComponent(`${base}?visning=kart`)}`}
         />

@@ -35,10 +35,10 @@ export default async function StaffEventPage({ params, searchParams }: Props) {
   } else if (tab === "kart") {
     const [rows, floor] = await Promise.all([loadStaffTableRows(event.id), loadFloorPlanForEvent(event.id)]);
     body = (
-      <FloorPlanClient eventId={event.id} initialPlan={floor.plan} saved={floor.saved} rows={rows} canEdit={false} restricted />
+      <FloorPlanClient key={floor.venueKey} eventId={event.id} initialPlan={floor.plan} saved={floor.saved} rows={rows} canEdit={false} restricted canSeat />
     );
   } else {
-    body = <StaffTableList rows={await loadStaffTableRows(event.id)} />;
+    body = <StaffTableList eventId={event.id} rows={await loadStaffTableRows(event.id)} />;
   }
 
   return (

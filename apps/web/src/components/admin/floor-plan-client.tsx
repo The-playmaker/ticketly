@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { TableBookingRow } from "@/lib/tables/table-bookings";
+import { SeatButton } from "@/components/staff/seat-button";
 import {
   DECOR_KINDS,
   DEFAULT_FLOOR_PLAN,
@@ -197,7 +198,7 @@ function FloorSvg({
       ref={svgRef}
       viewBox={`0 0 ${floor.width} ${floor.height}`}
       preserveAspectRatio="xMidYMin meet"
-      className="block h-auto w-full touch-none select-none"
+      className={`block h-auto w-full select-none ${editing ? "touch-none" : ""}`}
       style={{ maxHeight: theme === "print" ? undefined : "80vh" }}
       onPointerMove={move}
       onPointerUp={end}
@@ -272,7 +273,8 @@ function FloorSvg({
             <g
               key={item.id}
               transform={`translate(${item.x} ${item.y}) rotate(${item.rotation || 0} ${item.w / 2} ${item.h / 2})`}
-              onPointerDown={(e) => start(e, item, "move")}
+              onPointerDown={editing ? (e) => start(e, item, "move") : undefined}
+              onClick={editing ? undefined : () => onSelect(item)}
               style={{ cursor: editing ? "move" : "pointer" }}
             >
               <TableShape item={item} fill={col.fill} stroke={selected ? "#60a5fa" : col.stroke} strokeWidth={selected ? 6 : 3} />
@@ -423,6 +425,7 @@ export function FloorPlanClient({
   restricted = false,
   editorHref,
   venueName,
+  canSeat = false,
 }: {
   eventId: string;
   initialPlan: FloorPlan;
@@ -434,6 +437,8 @@ export function FloorPlanClient({
   /** Full venue layout editor (shared by all events at the venue). */
   editorHref?: string;
   venueName?: string;
+  /** Show «Marker kommet» on bookings (bar / runner and up). */
+  canSeat?: boolean;
 }) {
   const router = useRouter();
   const [plan, setPlan] = useState<FloorPlan>(initialPlan);
@@ -446,6 +451,29 @@ export function FloorPlanClient({
       : { ok: true, text: `Ingen lagret bordkart for ${venueName || "dette lokalet"} ennå – dette er et forslag. Trykk «Rediger bordkart» for å lage det.` }
   );
   const info = useTableInfo(rows);
+  const floorStats = useMemo(
+    () =>
+      plan.floors.map((f) => {
+        let pax = 0;
+        let inside = 0;
+        let booked = 0;
+        for (const it of f.items) {
+          if (it.type !== "table") continue;
+          const t = info.get(normalizeLabel(it.label));
+          if (!t) continue;
+          booked += 1;
+          pax += t.pax;
+          inside += t.checkedIn;
+        }
+        return { id: f.id, pax, inside, booked };
+      }),
+    [plan, info]
+  );
+  // Show one floor at a time (easier on a phone); "all" stacks them
+  const [floorView, setFloorView] = useState<string>(() =>
+    plan.floors.length > 1 ? (floorStats.find((f) => f.booked > 0)?.id ?? plan.floors[0]!.id) : "all"
+  );
+  const visibleFloors = editing || floorView === "all" ? plan.floors : plan.floors.filter((f) => f.id === floorView);
 
   // Live view: refresh check-ins every 30 s while not editing
   useEffect(() => {
@@ -510,6 +538,44 @@ export function FloorPlanClient({
 
   const selInfo = selItem && selItem.type === "table" ? info.get(normalizeLabel(selItem.label)) : undefined;
 
+  const tableDetails =
+    !editing && selItem && selItem.type === "table" ? (
+            <div className="space-y-3 rounded-lg border border-[color:var(--outline)]/35 bg-[color:var(--surface-container)] p-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-lg font-semibold">{/^\d+$/.test(selItem.label) ? `Bord ${selItem.label}` : selItem.label}</h3>
+                <span className="text-xs text-[color:var(--muted)]">{selItem.seats ? `${selItem.seats} plasser` : ""}</span>
+              </div>
+              {selInfo ? (
+                <ul className="space-y-3">
+                  {selInfo.bookings.map((b) => (
+                    <li key={`${b.kind}:${b.id}`} className="text-sm">
+                      <div className="font-medium text-foreground">{b.name}</div>
+                      <div className="text-xs text-[color:var(--muted)]">
+                        {b.pax} pers. · {b.checkedIn}/{b.pax} inne{b.phone && !restricted ? ` · ${b.phone}` : ""}
+                      </div>
+                      <div className="text-xs text-[color:var(--muted)]">{b.products}</div>
+                      {b.note ? <div className="mt-1 rounded bg-[color:var(--surface-high)] px-2 py-1 text-xs">✎ {b.note}</div> : null}
+                      {canSeat ? (
+                        <div className="mt-2">
+                          <SeatButton key={`${b.assignmentId}-${b.seated}`} eventId={eventId} row={b} size="sm" />
+                        </div>
+                      ) : null}
+                      {restricted ? null : b.kind === "order" ? (
+                        <Link className="text-xs text-[color:var(--accent)] hover:underline" href={`/admin/orders/${b.reference}`}>
+                          {b.reference}
+                        </Link>
+                      ) : (
+                        <span className="text-xs text-[color:var(--muted)]">Gjesteliste</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-[color:var(--muted)]">{restricted ? "Ledig." : `Ledig. Sett bord ${selItem.label} på en bestilling i listen.`}</p>
+              )}
+            </div>
+    ) : null;
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -561,7 +627,39 @@ export function FloorPlanClient({
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-5">
-          {plan.floors.map((floor) => (
+          {!editing && plan.floors.length > 1 ? (
+            <div className="sticky top-0 z-20 -mx-1 flex gap-1.5 overflow-x-auto bg-[color:var(--background)]/90 px-1 py-2 backdrop-blur" role="tablist" aria-label="Etasjer">
+              {plan.floors.map((f, i) => {
+                const st = floorStats[i]!;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={floorView === f.id}
+                    onClick={() => {
+                      setFloorView(f.id);
+                      setSelected(null);
+                    }}
+                    className={`shrink-0 rounded-full border px-3.5 py-2 text-sm ${floorView === f.id ? "border-[color:var(--accent)] bg-[color:var(--accent)]/15 font-semibold text-foreground" : "border-[color:var(--outline)]/40 text-[color:var(--muted)]"}`}
+                  >
+                    {f.name}
+                    {st.booked ? <span className="ml-1.5 text-xs tabular-nums text-[color:var(--muted)]">{st.inside}/{st.pax}</span> : null}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={floorView === "all"}
+                onClick={() => setFloorView("all")}
+                className={`shrink-0 rounded-full border px-3.5 py-2 text-sm ${floorView === "all" ? "border-[color:var(--accent)] bg-[color:var(--accent)]/15 font-semibold text-foreground" : "border-[color:var(--outline)]/40 text-[color:var(--muted)]"}`}
+              >
+                Alle
+              </button>
+            </div>
+          ) : null}
+          {visibleFloors.map((floor) => (
             <section key={floor.id} className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 {editing ? (
@@ -642,37 +740,7 @@ export function FloorPlanClient({
             </div>
           ) : null}
 
-          {!editing && selItem && selItem.type === "table" ? (
-            <div className="space-y-3 rounded-lg border border-[color:var(--outline)]/35 bg-[color:var(--surface-container)] p-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-lg font-semibold">{/^\d+$/.test(selItem.label) ? `Bord ${selItem.label}` : selItem.label}</h3>
-                <span className="text-xs text-[color:var(--muted)]">{selItem.seats ? `${selItem.seats} plasser` : ""}</span>
-              </div>
-              {selInfo ? (
-                <ul className="space-y-3">
-                  {selInfo.bookings.map((b) => (
-                    <li key={`${b.kind}:${b.id}`} className="text-sm">
-                      <div className="font-medium text-foreground">{b.name}</div>
-                      <div className="text-xs text-[color:var(--muted)]">
-                        {b.pax} pers. · {b.checkedIn}/{b.pax} inne{b.phone && !restricted ? ` · ${b.phone}` : ""}
-                      </div>
-                      <div className="text-xs text-[color:var(--muted)]">{b.products}</div>
-                      {b.note ? <div className="mt-1 rounded bg-[color:var(--surface-high)] px-2 py-1 text-xs">✎ {b.note}</div> : null}
-                      {restricted ? null : b.kind === "order" ? (
-                        <Link className="text-xs text-[color:var(--accent)] hover:underline" href={`/admin/orders/${b.reference}`}>
-                          {b.reference}
-                        </Link>
-                      ) : (
-                        <span className="text-xs text-[color:var(--muted)]">Gjesteliste</span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-sm text-[color:var(--muted)]">{restricted ? "Ledig." : `Ledig. Sett bord ${selItem.label} på en bestilling i listen.`}</p>
-              )}
-            </div>
-          ) : null}
+          {tableDetails ? <div className="hidden lg:block">{tableDetails}</div> : null}
 
           {!editing && canEdit && !restricted ? (
             <SeatsPanel
@@ -701,6 +769,20 @@ export function FloorPlanClient({
           ) : null}
         </aside>
       </div>
+
+      {/* Phone: small info card when a table is tapped */}
+      {tableDetails ? (
+        <div className="fixed inset-x-0 bottom-0 z-50 lg:hidden" role="dialog" aria-label="Bordinfo">
+          <button type="button" aria-label="Lukk" className="fixed inset-0 -z-10 bg-black/40" onClick={() => setSelected(null)} />
+          <div className="relative max-h-[60vh] overflow-y-auto rounded-t-2xl border-t border-[color:var(--outline)]/40 bg-[color:var(--surface-container)] p-1 pb-[max(env(safe-area-inset-bottom),0.5rem)] shadow-2xl">
+            <div className="mx-auto my-1.5 h-1 w-10 rounded-full bg-[color:var(--outline)]/60" />
+            <button type="button" onClick={() => setSelected(null)} className="absolute right-3 top-2.5 rounded-md px-2 py-1 text-lg text-[color:var(--muted)]" aria-label="Lukk">
+              ✕
+            </button>
+            {tableDetails}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

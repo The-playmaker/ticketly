@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Input } from "@/components/ui/input";
 import type { TableBookingRow } from "@/lib/tables/table-bookings";
 import type { StaffAttendee } from "@/lib/staff/staff-data";
+import { SeatButton } from "@/components/staff/seat-button";
 
 function compareLabels(a: string | null, b: string | null) {
   if (!a && !b) return 0;
@@ -36,7 +37,7 @@ function Search({ value, onChange, placeholder }: { value: string; onChange: (v:
   );
 }
 
-export function StaffTableList({ rows }: { rows: TableBookingRow[] }) {
+export function StaffTableList({ rows, eventId }: { rows: TableBookingRow[]; eventId: string }) {
   const [q, setQ] = useState("");
   const groups = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -80,6 +81,14 @@ export function StaffTableList({ rows }: { rows: TableBookingRow[] }) {
                     </div>
                     <div className="text-sm text-[color:var(--muted)]">{r.products}</div>
                     {r.note ? <div className="mt-1.5 rounded-md bg-[color:var(--accent)]/15 px-2.5 py-1.5 text-sm font-medium text-foreground">✎ {r.note}</div> : null}
+                    {r.assignmentId ? (
+                      <div className="mt-2 flex items-center justify-between gap-3">
+                        <span className="text-sm tabular-nums text-[color:var(--muted)]">
+                          {Math.min(r.checkedIn, r.pax)}/{r.pax} inne{r.seated ? " · ved bordet" : ""}
+                        </span>
+                        <SeatButton key={`${r.assignmentId}-${r.seated}`} eventId={eventId} row={r} />
+                      </div>
+                    ) : null}
                   </li>
                 ))}
               </ul>
