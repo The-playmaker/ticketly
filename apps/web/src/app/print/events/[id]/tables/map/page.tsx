@@ -18,11 +18,11 @@ const CSS = `
   html, body { background: #fff !important; color: #000 !important; }
   .fp { font-family: Arial, Helvetica, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .fp-floors { display: grid; gap: 16px; grid-template-columns: 1fr; }
-  @media (min-width: 900px) { .fp-floors { grid-template-columns: 1fr 1fr; align-items: start; } }
+  @media (min-width: 900px) { .fp-floors { grid-template-columns: repeat(var(--fp-cols, 2), 1fr); align-items: start; } }
   @page { size: A4 landscape; margin: 8mm; }
   @media print {
     .no-print { display: none !important; }
-    .fp-floors { grid-template-columns: 1fr 1fr; }
+    .fp-floors { grid-template-columns: repeat(var(--fp-cols, 2), 1fr); }
     .fp-floor svg { width: 100% !important; height: 150mm !important; max-height: none !important; }
   }
 `;
@@ -43,7 +43,10 @@ export default async function PrintFloorPlanPage({ params }: Props) {
   const tz = event.timezone || "Europe/Oslo";
 
   return (
-    <div className="fp" style={{ minHeight: "100vh", padding: 12, background: "#fff", color: "#000" }}>
+    <div
+      className="fp"
+      style={{ minHeight: "100vh", padding: 12, background: "#fff", color: "#000", ["--fp-cols" as string]: String(Math.min(3, plan.floors.length)) }}
+    >
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
       <div className="no-print" style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 12 }}>
         <PrintButton />
