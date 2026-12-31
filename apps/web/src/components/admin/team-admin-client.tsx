@@ -1,13 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { EMAIL_MESSAGES, emailSchema } from "@ticketly/validation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 import { orgRoleLabel } from "@/lib/auth/role-labels";
 import { ScannerAccessDiagnostic } from "@/components/admin/scanner-access-diagnostic";
 
@@ -17,6 +17,7 @@ type Member = {
   name: string;
   email: string;
   role: string;
+  canRefund?: boolean;
   eventAccess: { id: string; name: string; status?: string }[];
   status: "ACTIVE" | "DISABLED";
   lastActiveAt: string | Date | null;
@@ -32,12 +33,154 @@ type Invite = {
 };
 
 const ROLES = ["ORGANIZER_ADMIN", "EVENT_MANAGER", "DOOR_STAFF", "BAR_STAFF"] as const;
+type Role = (typeof ROLES)[number];
+
+const ROLE_INFO: Record<Role, { short: string; tone: string }> = {
+  ORGANIZER_ADMIN: { short: "Full tilgang, inkl. team, innstillinger og utbetaling.", tone: "border-[color:var(--accent)]/60 bg-[color:var(--accent)]/15 text-[color:var(--accent)]" },
+  EVENT_MANAGER: { short: "Driver arrangementer: salg, ordrer, bord, skanning og rapporter.", tone: "border-[color:var(--accent-3)]/60 bg-[color:var(--accent-3)]/15 text-violet-300" },
+  DOOR_STAFF: { short: "Bare skanneren i døra. Ingen admin.", tone: "border-sky-400/50 bg-sky-400/10 text-sky-300" },
+  BAR_STAFF: { short: "Bare deltakere og bord. Ingen kontaktinfo, beløp eller admin.", tone: "border-[color:var(--accent-2)]/50 bg-[color:var(--accent-2)]/10 text-pink-300" },
+};
+
+/** What each role can do — mirrors lib/auth/rbac.ts. */
+const PERMISSIONS: { label: string; v: Record<Role, boolean | string> }[] = [
+  { label: "Skanne billetter i døra", v: { ORGANIZER_ADMIN: true, EVENT_MANAGER: true, DOOR_STAFF: true, BAR_STAFF: false } },
+  { label: "Se deltakere og bord (bordvisning)", v: { ORGANIZER_ADMIN: true, EVENT_MANAGER: true, DOOR_STAFF: "I skanneren", BAR_STAFF: true } },
+  { label: "Sette gjester på bord / bordbooking", v: { ORGANIZER_ADMIN: true, EVENT_MANAGER: true, DOOR_STAFF: false, BAR_STAFF: false } },
+  { label: "Lage og endre arrangementer og bordkart", v: { ORGANIZER_ADMIN: true, EVENT_MANAGER: true, DOOR_STAFF: false, BAR_STAFF: false } },
+  { label: "Ordrer, salgstall og rapporter", v: { ORGANIZER_ADMIN: true, EVENT_MANAGER: true, DOOR_STAFF: false, BAR_STAFF: false } },
+  { label: "Slippe inn en billett som alt er skannet", v: { ORGANIZER_ADMIN: true, EVENT_MANAGER: true, DOOR_STAFF: false, BAR_STAFF: false } },
+  { label: "Refundere", v: { ORGANIZER_ADMIN: true, EVENT_MANAGER: "Hvis slått på", DOOR_STAFF: false, BAR_STAFF: false } },
+  { label: "Team, roller og innstillinger", v: { ORGANIZER_ADMIN: true, EVENT_MANAGER: false, DOOR_STAFF: false, BAR_STAFF: false } },
+  { label: "Kan begrenses til utvalgte arrangementer", v: { ORGANIZER_ADMIN: false, EVENT_MANAGER: true, DOOR_STAFF: true, BAR_STAFF: true } },
+];
 
 function usesEventAssignment(role: string) {
   return role === "DOOR_STAFF" || role === "EVENT_MANAGER" || role === "BAR_STAFF";
 }
 
-function MemberEventAccessEditor({
+function RoleBadge({ role }: { role: string }) {
+  const info = ROLE_INFO[role as Role];
+  return (
+    <span className={cn("inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium", info?.tone ?? "border-[color:var(--outline)]/50")}>
+      {orgRoleLabel(role)}
+    </span>
+  );
+}
+
+function Mark({ v }: { v: boolean | string }) {
+  if (v === true) return <span className="text-emerald-400" aria-label="Ja">✓</span>;
+  if (v === false) return <span className="text-[color:var(--muted)]/60" aria-label="Nei">—</span>;
+  return <span className="text-xs text-amber-300">{v}</span>;
+}
+
+/* ------------------------------------------------------------------ */
+
+function PermissionMatrix() {
+  return (
+    <details className="group rounded-xl border border-[color:var(--outline)]/35 bg-[color:var(--surface-container)]">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4">
+        <div>
+          <h2 className="font-semibold">Hva kan hver rolle?</h2>
+          <p className="text-xs text-[color:var(--muted)]">Oversikt over tilganger. Trykk for å vise.</p>
+        </div>
+        <span className="text-[color:var(--muted)] transition group-open:rotate-180">▾</span>
+      </summary>
+      <div className="overflow-x-auto border-t border-[color:var(--outline)]/25">
+        <table className="min-w-full text-sm">
+          <thead>
+            <tr className="text-left">
+              <th className="px-4 py-2 font-medium text-[color:var(--muted)]">Tilgang</th>
+              {ROLES.map((r) => (
+                <th key={r} className="px-3 py-2 text-center">
+                  <RoleBadge role={r} />
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {PERMISSIONS.map((p) => (
+              <tr key={p.label} className="border-t border-[color:var(--outline)]/20">
+                <td className="px-4 py-2">{p.label}</td>
+                {ROLES.map((r) => (
+                  <td key={r} className="px-3 py-2 text-center">
+                    <Mark v={p.v[r]} />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  );
+}
+
+function RolePicker({ value, onChange, name }: { value: Role; onChange: (r: Role) => void; name: string }) {
+  return (
+    <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Rolle">
+      {ROLES.map((r) => (
+        <label
+          key={r}
+          className={cn(
+            "flex cursor-pointer gap-3 rounded-lg border p-3 transition",
+            value === r
+              ? "border-[color:var(--accent)] bg-[color:var(--accent)]/10"
+              : "border-[color:var(--outline)]/40 hover:border-[color:var(--outline)]"
+          )}
+        >
+          <input type="radio" name={name} className="mt-1" checked={value === r} onChange={() => onChange(r)} />
+          <span>
+            <span className="block font-medium">{orgRoleLabel(r)}</span>
+            <span className="block text-xs text-[color:var(--muted)]">{ROLE_INFO[r].short}</span>
+          </span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+function EventChips({
+  events,
+  selected,
+  onToggle,
+  disabled,
+}: {
+  events: { id: string; name: string }[];
+  selected: string[];
+  onToggle: (id: string) => void;
+  disabled?: boolean;
+}) {
+  if (!events.length) return <span className="text-xs text-[color:var(--muted)]">Ingen arrangementer ennå</span>;
+  return (
+    <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
+      {events.map((ev) => {
+        const on = selected.includes(ev.id);
+        return (
+          <button
+            key={ev.id}
+            type="button"
+            disabled={disabled}
+            aria-pressed={on}
+            onClick={() => onToggle(ev.id)}
+            className={cn(
+              "rounded-full border px-2.5 py-1 text-xs transition",
+              on
+                ? "border-[color:var(--accent)] bg-[color:var(--accent)] text-[color:var(--accent-foreground)]"
+                : "border-[color:var(--outline)]/40 bg-[color:var(--surface-high)] text-[color:var(--muted)] hover:text-foreground"
+            )}
+          >
+            {on ? "✓ " : ""}
+            {ev.name}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Event access for one member: summary + inline editor. */
+function MemberEventAccess({
   member,
   events,
   busy,
@@ -48,324 +191,409 @@ function MemberEventAccessEditor({
   busy: boolean;
   onSave: (eventIds: string[]) => Promise<boolean>;
 }) {
-  const [selected, setSelected] = useState(() =>
-    member.eventAccess.map((e) => e.id)
-  );
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    setSelected(member.eventAccess.map((e) => e.id));
-  }, [member.eventAccess, member.userId, member.role]);
+  const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState(() => member.eventAccess.map((e) => e.id));
 
   if (!usesEventAssignment(member.role)) {
-    return <span className="text-xs text-[color:var(--muted)]">Alle</span>;
+    return <p className="text-sm">Alle arrangementer</p>;
   }
 
-  const dirty =
-    selected.length !== member.eventAccess.length ||
-    selected.some((id) => !member.eventAccess.some((e) => e.id === id));
+  const summary = member.eventAccess.length
+    ? member.eventAccess.map((e) => e.name).join(", ")
+    : "Alle arrangementer";
+
+  if (!open) {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="min-w-0 text-sm">
+          {member.eventAccess.length ? (
+            <span title={summary}>
+              {member.eventAccess.length} valgt · <span className="text-[color:var(--muted)]">{summary}</span>
+            </span>
+          ) : (
+            "Alle arrangementer"
+          )}
+        </p>
+        <button
+          type="button"
+          className="text-xs text-[color:var(--accent)] hover:underline"
+          onClick={() => {
+            setSelected(member.eventAccess.map((e) => e.id));
+            setOpen(true);
+          }}
+        >
+          Endre
+        </button>
+      </div>
+    );
+  }
 
   return (
-    <div className="min-w-[12rem] space-y-2">
-      <div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
-        {events.length === 0 ? (
-          <span className="text-xs text-[color:var(--muted)]">Ingen events</span>
-        ) : (
-          events.map((ev) => {
-            const on = selected.includes(ev.id);
-            return (
-              <button
-                key={ev.id}
-                type="button"
-                disabled={busy || saving}
-                onClick={() =>
-                  setSelected((prev) =>
-                    on ? prev.filter((id) => id !== ev.id) : [...prev, ev.id]
-                  )
-                }
-                className={`rounded-md px-2 py-1 text-xs ${
-                  on
-                    ? "bg-[color:var(--accent)] text-[color:var(--accent-foreground)]"
-                    : "bg-[color:var(--surface-high)] text-[color:var(--muted)]"
-                }`}
-              >
-                {ev.name}
-              </button>
-            );
-          })
-        )}
+    <div className="space-y-2">
+      <EventChips
+        events={events}
+        selected={selected}
+        disabled={busy}
+        onToggle={(id) => setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))}
+      />
+      <p className="text-xs text-[color:var(--muted)]">
+        {selected.length ? `${selected.length} valgt` : "Ingen valgt = tilgang til alle arrangementer"}
+      </p>
+      <div className="flex gap-2">
+        <Button
+          size="sm"
+          disabled={busy}
+          onClick={async () => {
+            if (await onSave(selected)) {
+              toast.success("Tilgang lagret");
+              setOpen(false);
+            }
+          }}
+        >
+          Lagre
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => setOpen(false)}>
+          Avbryt
+        </Button>
       </div>
-      {(member.role === "EVENT_MANAGER" || member.role === "DOOR_STAFF" || member.role === "BAR_STAFF") &&
-      selected.length === 0 ? (
-        <p className="text-[10px] text-[color:var(--muted)]">
-          Tom = alle events
-        </p>
-      ) : null}
-      <Button
-        size="sm"
-        variant="secondary"
-        disabled={busy || saving || !dirty}
-        onClick={async () => {
-          setSaving(true);
-          const ok = await onSave(selected);
-          setSaving(false);
-          if (ok) toast.success("Eventtilgang lagret");
-        }}
-      >
-        Lagre tilgang
-      </Button>
     </div>
   );
 }
+
+/* ------------------------------------------------------------------ */
 
 export function TeamAdminClient({
   organizationId,
   members,
   invitations,
   events,
+  currentUserId,
 }: {
   organizationId: string;
   members: Member[];
   invitations: Invite[];
   events: { id: string; name: string }[];
+  currentUserId?: string;
 }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState<(typeof ROLES)[number]>("DOOR_STAFF");
+  const [role, setRole] = useState<Role>("DOOR_STAFF");
   const [eventIds, setEventIds] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [query, setQuery] = useState("");
+  const [roleFilter, setRoleFilter] = useState<Role | "ALL">("ALL");
 
-  async function invite() {
+  const counts = useMemo(() => {
+    const c: Record<string, number> = {};
+    for (const m of members) c[m.role] = (c[m.role] ?? 0) + 1;
+    return c;
+  }, [members]);
+
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return members.filter(
+      (m) =>
+        (roleFilter === "ALL" || m.role === roleFilter) &&
+        (!q || m.name.toLowerCase().includes(q) || m.email.toLowerCase().includes(q))
+    );
+  }, [members, query, roleFilter]);
+
+  async function call(method: "POST" | "PATCH", body: Record<string, unknown>, fail: string): Promise<boolean> {
     setBusy(true);
     setError(null);
+    try {
+      const res = await fetch("/api/admin/team", {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organizationId, ...body }),
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+        const msg = data.error?.message ?? fail;
+        setError(msg);
+        toast.error(msg);
+        return false;
+      }
+      router.refresh();
+      return true;
+    } catch {
+      setError("Ingen nett – prøv igjen");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function invite() {
     const parsed = emailSchema.safeParse(email);
     if (!parsed.success) {
-      setBusy(false);
       setError(EMAIL_MESSAGES.invalid);
       return;
     }
-    const res = await fetch("/api/admin/team", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        organizationId,
+    const ok = await call(
+      "POST",
+      {
         email: parsed.data,
         role,
-        restrictedEventIds: eventIds.length ? eventIds : undefined,
-      }),
-    });
-    setBusy(false);
-    if (!res.ok) {
-      const data = (await res.json().catch(() => ({}))) as {
-        error?: { message?: string };
-      };
-      setError(data.error?.message ?? "Invitasjon feilet");
-      return;
+        restrictedEventIds: usesEventAssignment(role) && eventIds.length ? eventIds : undefined,
+      },
+      "Invitasjon feilet"
+    );
+    if (ok) {
+      toast.success(`Invitasjon sendt til ${parsed.data}`);
+      setEmail("");
+      setEventIds([]);
     }
-    setEmail("");
-    setEventIds([]);
-    router.refresh();
   }
 
-  async function patch(
-    userId: string,
-    body: Record<string, unknown>
-  ): Promise<boolean> {
-    setBusy(true);
-    setError(null);
-    const res = await fetch("/api/admin/team", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ organizationId, userId, ...body }),
-    });
-    setBusy(false);
-    if (!res.ok) {
-      const data = (await res.json().catch(() => ({}))) as {
-        error?: { message?: string };
-      };
-      setError(data.error?.message ?? "Oppdatering feilet");
-      return false;
-    }
-    router.refresh();
-    return true;
-  }
+  const patch = (userId: string, body: Record<string, unknown>) => call("PATCH", { userId, ...body }, "Oppdatering feilet");
 
   return (
     <div className="space-y-6">
-      <section className="rounded-xl border border-[color:var(--outline)]/35 p-5">
-        <h2 className="font-medium">Inviter medlem</h2>
-        <div className="mt-3 grid gap-3 md:grid-cols-2">
-          <div>
-            <Label htmlFor="invite-email">E-post</Label>
-            <Input
-              id="invite-email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </div>
-          <div>
-            <Label htmlFor="invite-role">Rolle</Label>
-            <select
-              id="invite-role"
-              className="mt-1 w-full rounded-md border border-[color:var(--outline)]/40 bg-[color:var(--surface-container)] px-3 py-2 text-sm"
-              value={role}
-              onChange={(e) => setRole(e.target.value as (typeof ROLES)[number])}
-            >
-              {ROLES.map((r) => (
-                <option key={r} value={r}>
-                  {orgRoleLabel(r)}
-                </option>
-              ))}
-            </select>
-            {role === "BAR_STAFF" ? (
-              <p className="mt-1 text-xs text-[color:var(--muted)]">
-                Ser bare deltakere og bord (egen enkel side). Ingen admin, beløp, kontaktinfo eller innstillinger.
-              </p>
-            ) : null}
-          </div>
+      <PermissionMatrix />
+
+      {/* Invite */}
+      <section className="space-y-4 rounded-xl border border-[color:var(--outline)]/35 bg-[color:var(--surface-container)] p-5">
+        <h2 className="font-semibold">Inviter nytt medlem</h2>
+        <div>
+          <Label htmlFor="invite-email">E-post</Label>
+          <Input
+            id="invite-email"
+            type="email"
+            inputMode="email"
+            autoComplete="off"
+            placeholder="navn@eksempel.no"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="mt-1 max-w-md"
+          />
+        </div>
+        <div>
+          <p className="mb-2 text-sm font-medium">Rolle</p>
+          <RolePicker value={role} onChange={setRole} name="invite-role" />
         </div>
         {usesEventAssignment(role) ? (
-          <div className="mt-3">
-            <Label>
-              Eventtilgang
-              {role === "DOOR_STAFF" || role === "BAR_STAFF"
-                ? " (valgfritt — tom = alle arrangementer)"
-                : " (valgfritt — tom = alle)"}
-            </Label>
-            <div className="mt-2 flex max-h-40 flex-wrap gap-2 overflow-y-auto">
-              {events.map((ev) => {
-                const on = eventIds.includes(ev.id);
-                return (
-                  <button
-                    key={ev.id}
-                    type="button"
-                    onClick={() =>
-                      setEventIds((prev) =>
-                        on ? prev.filter((id) => id !== ev.id) : [...prev, ev.id]
-                      )
-                    }
-                    className={`rounded-md px-2 py-1 text-xs ${
-                      on
-                        ? "bg-[color:var(--accent)] text-[color:var(--accent-foreground)]"
-                        : "bg-[color:var(--surface-high)] text-[color:var(--muted)]"
-                    }`}
-                  >
-                    {ev.name}
-                  </button>
-                );
-              })}
-            </div>
+          <div>
+            <p className="mb-2 text-sm font-medium">
+              Hvilke arrangementer? <span className="font-normal text-[color:var(--muted)]">(ingen valgt = alle)</span>
+            </p>
+            <EventChips
+              events={events}
+              selected={eventIds}
+              onToggle={(id) => setEventIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))}
+            />
           </div>
         ) : null}
-        {error ? <p className="mt-2 text-sm text-red-400">{error}</p> : null}
-        <Button className="mt-4" disabled={busy || !email} onClick={invite}>
+        {error ? <p className="text-sm text-red-400">{error}</p> : null}
+        <Button disabled={busy || !email} onClick={() => void invite()}>
           Send invitasjon
         </Button>
       </section>
 
-      <section className="overflow-x-auto rounded-xl border border-[color:var(--outline)]/35">
-        <table className="min-w-full text-left text-sm">
-          <thead className="bg-[color:var(--surface-low)] text-xs uppercase tracking-wide text-[color:var(--muted)]">
-            <tr>
-              <th className="px-3 py-2">Navn</th>
-              <th className="px-3 py-2">E-post</th>
-              <th className="px-3 py-2">Rolle</th>
-              <th className="px-3 py-2">Eventtilgang</th>
-              <th className="px-3 py-2">Status</th>
-              <th className="px-3 py-2">Sist aktiv</th>
-              <th className="px-3 py-2">Handlinger</th>
-            </tr>
-          </thead>
-          <tbody>
-            {members.map((m) => (
-              <tr key={m.membershipId} className="border-t border-[color:var(--outline)]/25">
-                <td className="px-3 py-2 font-medium">{m.name}</td>
-                <td className="px-3 py-2">{m.email}</td>
-                <td className="px-3 py-2">
-                  <select
-                    className="rounded-md border border-[color:var(--outline)]/40 bg-transparent px-2 py-1 text-xs"
-                    value={m.role}
-                    disabled={busy}
-                    onChange={(e) =>
-                      patch(m.userId, { action: "update", role: e.target.value })
-                    }
-                  >
-                    {ROLES.map((r) => (
-                      <option key={r} value={r}>
-                        {orgRoleLabel(r)}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td className="px-3 py-2 align-top">
-                  <MemberEventAccessEditor
-                    member={m}
-                    events={events}
-                    busy={busy}
-                    onSave={(ids) =>
-                      patch(m.userId, {
-                        action: "update",
-                        restrictedEventIds: ids,
-                      })
-                    }
-                  />
-                </td>
-                <td className="px-3 py-2">
-                  <Badge variant="muted">{m.status}</Badge>
-                </td>
-                <td className="px-3 py-2 whitespace-nowrap text-xs">
-                  {m.lastActiveAt
-                    ? new Date(m.lastActiveAt).toLocaleString("nb-NO")
-                    : "—"}
-                </td>
-                <td className="px-3 py-2">
-                  <div className="flex flex-wrap gap-1">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={busy}
-                      onClick={() =>
-                        patch(m.userId, {
-                          action: "update",
-                          isActive: m.status !== "ACTIVE",
-                        })
-                      }
-                    >
-                      {m.status === "ACTIVE" ? "Disable access" : "Enable access"}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={busy}
-                      onClick={() => patch(m.userId, { action: "remove" })}
-                    >
-                      Remove from org
-                    </Button>
+      {/* Members */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-semibold">Medlemmer ({members.length})</h2>
+          <Input
+            type="search"
+            placeholder="Søk navn eller e-post"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="max-w-xs"
+            aria-label="Søk i medlemmer"
+          />
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {(["ALL", ...ROLES] as const).map((r) => (
+            <button
+              key={r}
+              type="button"
+              onClick={() => setRoleFilter(r)}
+              className={cn(
+                "rounded-full border px-3 py-1 text-xs",
+                roleFilter === r
+                  ? "border-[color:var(--accent)] bg-[color:var(--accent)]/15 text-foreground"
+                  : "border-[color:var(--outline)]/40 text-[color:var(--muted)] hover:text-foreground"
+              )}
+            >
+              {r === "ALL" ? `Alle · ${members.length}` : `${orgRoleLabel(r)} · ${counts[r] ?? 0}`}
+            </button>
+          ))}
+        </div>
+
+        {shown.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-[color:var(--outline)]/50 p-4 text-sm text-[color:var(--muted)]">Ingen treff.</p>
+        ) : (
+          <ul className="grid gap-3 lg:grid-cols-2">
+            {shown.map((m) => {
+              const me = m.userId === currentUserId;
+              const active = m.status === "ACTIVE";
+              return (
+                <li
+                  key={m.membershipId}
+                  className={cn(
+                    "space-y-3 rounded-xl border border-[color:var(--outline)]/35 bg-[color:var(--surface-container)] p-4",
+                    !active && "opacity-70"
+                  )}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium">
+                        {m.name}
+                        {me ? <span className="ml-2 text-xs text-[color:var(--muted)]">(deg)</span> : null}
+                      </p>
+                      <p className="truncate text-xs text-[color:var(--muted)]">{m.email}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <RoleBadge role={m.role} />
+                      <span
+                        className={cn(
+                          "rounded-full px-2 py-0.5 text-xs",
+                          active ? "bg-emerald-500/15 text-emerald-300" : "bg-red-500/15 text-red-300"
+                        )}
+                      >
+                        {active ? "Aktiv" : "Deaktivert"}
+                      </span>
+                    </div>
                   </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="text-sm">
+                      <span className="text-xs text-[color:var(--muted)]">Rolle</span>
+                      <select
+                        className="mt-1 h-10 w-full rounded-md border border-[color:var(--outline)]/40 bg-[color:var(--surface-high)] px-2 text-sm"
+                        value={m.role}
+                        disabled={busy}
+                        onChange={async (e) => {
+                          const next = e.target.value;
+                          if (me && next !== "ORGANIZER_ADMIN" && !confirm("Du tar bort din egen admintilgang. Fortsette?")) {
+                            e.target.value = m.role;
+                            return;
+                          }
+                          if (await patch(m.userId, { action: "update", role: next })) {
+                            toast.success(`${m.name} er nå ${orgRoleLabel(next)}`);
+                          }
+                        }}
+                      >
+                        {ROLES.map((r) => (
+                          <option key={r} value={r}>
+                            {orgRoleLabel(r)}
+                          </option>
+                        ))}
+                      </select>
+                      <span className="mt-1 block text-xs text-[color:var(--muted)]">{ROLE_INFO[m.role as Role]?.short}</span>
+                    </label>
+                    <div className="text-sm">
+                      <span className="text-xs text-[color:var(--muted)]">Arrangementer</span>
+                      <div className="mt-1">
+                        <MemberEventAccess
+                          key={`${m.userId}-${m.role}-${m.eventAccess.map((e) => e.id).join(",")}`}
+                          member={m}
+                          events={events}
+                          busy={busy}
+                          onSave={(ids) => patch(m.userId, { action: "update", restrictedEventIds: ids })}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {m.role === "EVENT_MANAGER" ? (
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={!!m.canRefund}
+                        disabled={busy}
+                        onChange={async (e) => {
+                          const v = e.target.checked;
+                          if (await patch(m.userId, { action: "update", canRefund: v })) {
+                            toast.success(v ? "Kan nå refundere" : "Kan ikke lenger refundere");
+                          }
+                        }}
+                      />
+                      Kan refundere billetter
+                    </label>
+                  ) : null}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[color:var(--outline)]/20 pt-3">
+                    <span className="text-xs text-[color:var(--muted)]">
+                      Sist aktiv: {m.lastActiveAt ? new Date(m.lastActiveAt).toLocaleString("nb-NO", { dateStyle: "short", timeStyle: "short" }) : "aldri"}
+                    </span>
+                    <div className="flex gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busy || me}
+                        title={me ? "Du kan ikke deaktivere deg selv" : undefined}
+                        onClick={async () => {
+                          if (active && !confirm(`Deaktivere ${m.name}? Personen blir logget ut av admin og skanner.`)) return;
+                          if (await patch(m.userId, { action: "update", isActive: !active })) {
+                            toast.success(active ? "Deaktivert" : "Aktivert igjen");
+                          }
+                        }}
+                      >
+                        {active ? "Deaktiver" : "Aktiver"}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="text-red-300"
+                        disabled={busy || me}
+                        title={me ? "Du kan ikke fjerne deg selv" : undefined}
+                        onClick={async () => {
+                          if (!confirm(`Fjerne ${m.name} fra organisasjonen? Kontoen slettes ikke.`)) return;
+                          if (await patch(m.userId, { action: "remove" })) toast.success("Fjernet fra teamet");
+                        }}
+                      >
+                        Fjern
+                      </Button>
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </section>
 
       {invitations.length ? (
-        <section className="rounded-xl border border-[color:var(--outline)]/35 p-5 text-sm">
-          <h2 className="font-medium">Ventende invitasjoner</h2>
-          <ul className="mt-3 space-y-2">
-            {invitations.map((i) => (
-              <li key={i.id} className="flex justify-between gap-4">
-                <span>
-                  {i.email} · {orgRoleLabel(i.role)}
-                </span>
-                <span className="text-xs text-[color:var(--muted)]">
-                  utløper {new Date(i.expiresAt).toLocaleDateString("nb-NO")}
-                </span>
-              </li>
-            ))}
+        <section className="space-y-3 rounded-xl border border-[color:var(--outline)]/35 bg-[color:var(--surface-container)] p-5 text-sm">
+          <h2 className="font-semibold">Ventende invitasjoner ({invitations.length})</h2>
+          <ul className="divide-y divide-[color:var(--outline)]/20">
+            {invitations.map((i) => {
+              const names = i.restrictedEventIds
+                .map((id) => events.find((e) => e.id === id)?.name)
+                .filter(Boolean);
+              return (
+                <li key={i.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
+                  <div className="min-w-0">
+                    <p className="truncate">{i.email}</p>
+                    <p className="text-xs text-[color:var(--muted)]">
+                      {names.length ? names.join(", ") : "Alle arrangementer"} · utløper{" "}
+                      {new Date(i.expiresAt).toLocaleDateString("nb-NO")}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <RoleBadge role={i.role} />
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={async () => {
+                        if (!confirm(`Trekke tilbake invitasjonen til ${i.email}?`)) return;
+                        if (await call("PATCH", { action: "revokeInvite", invitationId: i.id }, "Kunne ikke trekke tilbake")) {
+                          toast.success("Invitasjonen er trukket tilbake");
+                        }
+                      }}
+                    >
+                      Trekk tilbake
+                    </Button>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
+          <p className="text-xs text-[color:var(--muted)]">Vil du sende på nytt? Inviter samme e-post igjen – den gamle lenken slutter da å virke.</p>
         </section>
       ) : null}
 

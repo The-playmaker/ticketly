@@ -81,12 +81,14 @@ export async function POST(req: Request) {
 }
 
 const patchSchema = z.object({
-  userId: z.string().min(1),
+  userId: z.string().min(1).optional(),
+  invitationId: z.string().min(1).optional(),
+  canRefund: z.boolean().optional(),
   organizationId: z.string().optional(),
   role: z.nativeEnum(OrgRole).optional(),
   isActive: z.boolean().optional(),
   restrictedEventIds: z.array(z.string()).nullable().optional(),
-  action: z.enum(["update", "remove"]).default("update"),
+  action: z.enum(["update", "remove", "revokeInvite"]).default("update"),
 });
 
 export async function PATCH(req: Request) {
@@ -105,12 +107,26 @@ export async function PATCH(req: Request) {
     await requireOrgAdmin(orgId);
     const ip = clientIp(req);
 
+    if (body.action === "revokeInvite") {
+      if (!body.invitationId) throw new AppError("VALIDATION_ERROR", "Mangler invitasjon", 400);
+      return NextResponse.json(
+        await UserAdminService.revokeInvitation({
+          actorId: session.user.id,
+          organizationId: orgId,
+          invitationId: body.invitationId,
+          ipAddress: ip,
+        })
+      );
+    }
+    if (!body.userId) throw new AppError("VALIDATION_ERROR", "Mangler bruker", 400);
+    const userId = body.userId;
+
     if (body.action === "remove") {
       return NextResponse.json(
         await UserAdminService.removeFromOrganization({
           actorId: session.user.id,
           organizationId: orgId,
-          userId: body.userId,
+          userId,
           ipAddress: ip,
         })
       );
@@ -121,9 +137,10 @@ export async function PATCH(req: Request) {
       await UserAdminService.updateOrgMembership({
         actorId: session.user.id,
         organizationId: orgId,
-        userId: body.userId,
+        userId,
         role: body.role,
         isActive: body.isActive,
+        canRefund: body.canRefund,
         restrictedEventIds: body.restrictedEventIds,
         ipAddress: ip,
       })

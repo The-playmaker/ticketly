@@ -58,8 +58,7 @@ export default async function TeamSettingsPage() {
       <div>
         <h1 className="text-2xl font-semibold">Team</h1>
         <p className="text-sm text-[color:var(--muted)]">
-          {org?.name ?? "Organisasjon"} — inviter, roller og eventtilgang. Fjerner ikke globale
-          brukere.
+          {org?.name ?? "Organisasjon"} – inviter folk, velg rolle og hvilke arrangementer de har tilgang til.
         </p>
       </div>
       <TeamAdminClient
@@ -67,6 +66,7 @@ export default async function TeamSettingsPage() {
         members={team.members}
         invitations={team.invitations}
         events={events}
+        currentUserId={user.id}
       />
     </div>
   );

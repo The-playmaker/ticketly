@@ -342,6 +342,7 @@ export class UserAdminService {
           m.user.email,
         email: m.user.email,
         role: m.role,
+        canRefund: m.role === OrgRole.ORGANIZER_ADMIN || m.canRefund,
         eventAccess: m.user.eventAssignments.map((a) => ({
           id: a.event.id,
           name: a.event.name,
@@ -573,6 +574,7 @@ export class UserAdminService {
     userId: string;
     role?: OrgRole;
     isActive?: boolean;
+    canRefund?: boolean;
     restrictedEventIds?: string[] | null;
     ipAddress?: string | null;
   }) {
@@ -597,8 +599,25 @@ export class UserAdminService {
       data: {
         ...(input.role != null ? { role: input.role } : {}),
         ...(input.isActive != null ? { isActive: input.isActive } : {}),
+        ...(input.canRefund != null ? { canRefund: input.canRefund } : {}),
+        // Refund permission only applies to event managers; clear it on other roles
+        ...(input.role != null && input.role !== OrgRole.EVENT_MANAGER && input.canRefund == null
+          ? { canRefund: false }
+          : {}),
       },
     });
+
+    if (input.canRefund != null && input.canRefund !== before.canRefund) {
+      await writeAuditLog({
+        actorId: input.actorId,
+        organizationId: input.organizationId,
+        action: "REFUND_PERMISSION_CHANGED",
+        entityType: "OrganizationMember",
+        entityId: membership.id,
+        metadata: { targetUserId: input.userId, canRefund: input.canRefund },
+        ipAddress: input.ipAddress,
+      });
+    }
 
     if (input.role != null && input.role !== before.role) {
       await writeAuditLog({
@@ -672,6 +691,33 @@ export class UserAdminService {
     }
 
     return membership;
+  }
+
+  /** Withdraw a pending invitation so its link stops working. */
+  static async revokeInvitation(input: {
+    actorId: string;
+    organizationId: string;
+    invitationId: string;
+    ipAddress?: string | null;
+  }) {
+    const res = await prisma.organizationInvitation.updateMany({
+      where: {
+        id: input.invitationId,
+        organizationId: input.organizationId,
+        status: InvitationStatus.PENDING,
+      },
+      data: { status: InvitationStatus.REVOKED, revokedAt: new Date() },
+    });
+    if (res.count === 0) throw new AppError("NOT_FOUND", "Invitasjonen finnes ikke lenger", 404);
+    await writeAuditLog({
+      actorId: input.actorId,
+      organizationId: input.organizationId,
+      action: "INVITATION_REVOKED",
+      entityType: "OrganizationInvitation",
+      entityId: input.invitationId,
+      ipAddress: input.ipAddress,
+    });
+    return { ok: true };
   }
 
   static async removeFromOrganization(input: {
