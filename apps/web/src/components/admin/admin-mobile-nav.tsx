@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import Link from "next/link";
+import { ScannerLauncher, type LauncherEvent } from "@/components/admin/scanner-launcher";
 
 type NavItem = { href: string; label: string };
 
@@ -9,10 +10,14 @@ export function AdminMobileNav({
   nav,
   platformNav,
   email,
+  scannerEvents = [],
+  defaultScannerEventId,
 }: {
   nav: NavItem[];
   platformNav: NavItem[];
   email?: string | null;
+  scannerEvents?: LauncherEvent[];
+  defaultScannerEventId?: string;
 }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
@@ -79,6 +84,9 @@ export function AdminMobileNav({
               {email ? (
                 <p className="mt-1 truncate text-xs text-[color:var(--muted)]">{email}</p>
               ) : null}
+              <div className="mt-3">
+                <ScannerLauncher events={scannerEvents} defaultEventId={defaultScannerEventId} />
+              </div>
             </div>
             <nav className="flex-1 overflow-y-auto p-3 text-sm">
               {nav.map((item) => (
@@ -100,7 +108,7 @@ export function AdminMobileNav({
                     <Link
                       key={item.href}
                       href={item.href}
-                      className="block rounded-md px-3 py-2.5 text-[color:var(--accent-soft)] hover:bg-[color:var(--surface-high)]"
+                      className="block rounded-md px-3 py-2.5 text-[color:var(--muted)] hover:bg-[color:var(--surface-high)] hover:text-foreground"
                       onClick={() => setOpen(false)}
                     >
                       {item.label}
@@ -110,13 +118,6 @@ export function AdminMobileNav({
               ) : null}
             </nav>
             <div className="space-y-2 border-t border-[color:var(--outline)]/25 p-3 tl-safe-bottom">
-              <Link
-                href="/scan"
-                className="flex items-center justify-center rounded-md bg-[color:var(--accent)] px-3 py-2.5 text-sm font-semibold text-[color:var(--accent-foreground)]"
-                onClick={() => setOpen(false)}
-              >
-                Åpne dørskanner
-              </Link>
               <Link
                 href="/"
                 className="block px-3 py-2 text-center text-xs text-[color:var(--muted)]"

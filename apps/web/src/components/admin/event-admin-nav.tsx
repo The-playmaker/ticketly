@@ -8,6 +8,7 @@ const links = [
   { suffix: "/edit", label: "Rediger" },
   { suffix: "/orders", label: "Ordrer" },
   { suffix: "/attendees", label: "Deltakere" },
+  { suffix: "/tables", label: "Bord" },
   { suffix: "/waitlist", label: "Venteliste" },
   { suffix: "/promoters", label: "Promotører" },
   { suffix: "/analytics", label: "Analyse" },
@@ -21,7 +22,8 @@ export function EventAdminNav({ eventId }: { eventId: string }) {
 
   return (
     <nav
-      className="flex flex-wrap gap-1 border-b border-zinc-200 pb-3 text-sm"
+      data-scroll-x
+      className="-mx-3 flex gap-1 overflow-x-auto border-b border-[color:var(--outline)]/35 px-3 pb-3 text-sm [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0"
       aria-label="Event admin"
     >
       {links.map((l) => {
@@ -34,10 +36,12 @@ export function EventAdminNav({ eventId }: { eventId: string }) {
           <Link
             key={l.suffix || "overview"}
             href={href}
-            className={`min-h-11 rounded-md px-3 py-2 ${
+            aria-current={isActive ? "page" : undefined}
+            ref={isActive ? (el) => el?.scrollIntoView({ block: "nearest", inline: "center" }) : undefined}
+            className={`min-h-11 shrink-0 whitespace-nowrap rounded-md px-3 py-2 ${
               isActive
-                ? "bg-zinc-900 text-white"
-                : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
+                ? "bg-[color:var(--accent)]/15 text-foreground"
+                : "text-[color:var(--muted)] hover:bg-[color:var(--surface-high)] hover:text-foreground"
             }`}
           >
             {l.label}

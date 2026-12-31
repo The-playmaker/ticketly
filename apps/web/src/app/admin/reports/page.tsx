@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { resolveOrgScopeForUser } from "@/lib/admin/org-access";
-import { isDoorStaffOnly } from "@/lib/auth/event-access";
+import { isBarStaffOnly, isDoorStaffOnly } from "@/lib/auth/event-access";
 import { getCachedAdminEventList } from "@/lib/cache/cached-reads";
 import { NoOrganizationPanel } from "@/components/admin/no-organization-panel";
 
@@ -27,6 +27,7 @@ export default async function AdminReportsPage() {
     isActive: session!.user.isActive !== false,
     memberships: session!.user.memberships,
   };
+  if (isBarStaffOnly(user)) redirect("/staff");
   if (isDoorStaffOnly(user)) redirect("/scan");
 
   const scope = await resolveOrgScopeForUser(session!.user.id, session!.user.globalRole);

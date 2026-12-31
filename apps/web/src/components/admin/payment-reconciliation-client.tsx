@@ -97,9 +97,9 @@ export function PaymentReconciliationClient({
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
         <label className="text-sm">
-          <span className="mb-1 block text-xs text-zinc-500">Filter</span>
+          <span className="mb-1 block text-xs text-[color:var(--muted)]">Filter</span>
           <select
-            className="rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm"
+            className="rounded-md border border-[color:var(--outline)]/35 bg-[color:var(--surface-container)] px-3 py-2 text-sm"
             value={filter}
             disabled={pending}
             onChange={(e) => {
@@ -119,7 +119,7 @@ export function PaymentReconciliationClient({
           type="button"
           disabled={pending}
           onClick={() => refresh(filter)}
-          className="rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm hover:bg-zinc-50 disabled:opacity-50"
+          className="rounded-md border border-[color:var(--outline)]/35 bg-[color:var(--surface-container)] px-3 py-2 text-sm hover:bg-[color:var(--surface-high)] disabled:opacity-50"
         >
           Oppdater
         </button>
@@ -127,11 +127,11 @@ export function PaymentReconciliationClient({
           type="button"
           disabled={pending || selected.size === 0}
           onClick={() => reconcileIds([...selected])}
-          className="rounded-md bg-zinc-900 px-3 py-2 text-sm text-white hover:bg-zinc-800 disabled:opacity-50"
+          className="rounded-md bg-[color:var(--accent)] px-3 py-2 text-sm font-medium text-[color:var(--background)] hover:bg-[color:var(--accent)]/90 disabled:opacity-50"
         >
           Reconcile selected ({selected.size})
         </button>
-        <p className="text-xs text-zinc-500">
+        <p className="text-xs text-[color:var(--muted)]">
           Skannet {scanned} · Avvik {discrepancies}
           {pending ? " · arbeider…" : ""}
         </p>
@@ -139,9 +139,9 @@ export function PaymentReconciliationClient({
 
       {message ? <p className="text-sm text-emerald-800">{message}</p> : null}
 
-      <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white">
+      <div className="overflow-x-auto rounded-xl border border-[color:var(--outline)]/35 bg-[color:var(--surface-container)]">
         <table className="min-w-full text-left text-sm">
-          <thead className="border-b border-zinc-100 bg-zinc-50 text-xs uppercase tracking-wide text-zinc-500">
+          <thead className="border-b border-[color:var(--outline)]/20 bg-[color:var(--surface-high)] text-xs uppercase tracking-wide text-[color:var(--muted)]">
             <tr>
               <th className="px-3 py-2">
                 <input
@@ -169,10 +169,10 @@ export function PaymentReconciliationClient({
               <th className="px-3 py-2" />
             </tr>
           </thead>
-          <tbody className="divide-y divide-zinc-100">
+          <tbody className="divide-y divide-[color:var(--outline)]/20">
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={11} className="px-3 py-8 text-center text-zinc-400">
+                <td colSpan={11} className="px-3 py-8 text-center text-[color:var(--muted)]">
                   Ingen treff for dette filteret
                 </td>
               </tr>
@@ -197,7 +197,7 @@ export function PaymentReconciliationClient({
                   <td className="px-3 py-2 font-mono text-xs">
                     <a
                       href={`/admin/orders/${r.orderNumber}`}
-                      className="underline hover:text-zinc-800"
+                      className="underline hover:text-foreground"
                     >
                       {r.orderNumber}
                     </a>
@@ -218,7 +218,7 @@ export function PaymentReconciliationClient({
                           r.currencyMatch === false ? "cur✗" : "cur✓"
                         }`}
                   </td>
-                  <td className="px-3 py-2 text-xs text-zinc-500">
+                  <td className="px-3 py-2 text-xs text-[color:var(--muted)]">
                     {r.webhookLastSeenAt
                       ? new Date(r.webhookLastSeenAt).toLocaleString("nb-NO")
                       : "—"}
@@ -230,7 +230,7 @@ export function PaymentReconciliationClient({
                       type="button"
                       disabled={pending}
                       onClick={() => reconcileIds([r.orderId])}
-                      className="block w-full rounded border border-zinc-200 px-2 py-1 text-xs hover:bg-zinc-50 disabled:opacity-50"
+                      className="block w-full rounded border border-[color:var(--outline)]/35 px-2 py-1 text-xs hover:bg-[color:var(--surface-high)] disabled:opacity-50"
                     >
                       Reconcile order
                     </button>

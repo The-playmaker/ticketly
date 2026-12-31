@@ -3,26 +3,30 @@
 /* Obsidian Signal — from Stitch designTheme (project 16462286503999379148)
    Refined tokens for premium commercial ticketing; keep accent #ff5a1f. */
 :root {
-  --background: #131316;
-  --foreground: #e4e1e6;
-  --surface: #131316;
-  --surface-low: #1b1b1e;
-  --surface-container: #1f1f22;
-  --surface-high: #2a2a2d;
-  --surface-highest: #353438;
-  --surface-bright: #39393c;
-  --muted: #c7c5d0;
+  /* Night-club palette: deep violet night, orange → pink signal, violet glow */
+  --background: #0f0c18;
+  --foreground: #efebf8;
+  --surface: #0f0c18;
+  --surface-low: #161223;
+  --surface-container: #1c172d;
+  --surface-high: #28213e;
+  --surface-highest: #332a4d;
+  --surface-bright: #3d3459;
+  --muted: #c2bbda;
   --muted-foreground: #ab897f;
   --accent: #ff5a1f;
   --accent-soft: #ffb59e;
-  --accent-foreground: #541400;
+  --accent-foreground: #3a0d00;
+  --accent-2: #ff3d8b;
+  --accent-3: #8b5cf6;
+  --accent-gradient: linear-gradient(135deg, var(--accent) 0%, #ff4a5c 55%, var(--accent-2) 100%);
   --success: #34d399;
   --success-foreground: #022c22;
   --warning: #fbbf24;
   --warning-foreground: #422006;
   --destructive: #ffb4ab;
   --destructive-foreground: #690005;
-  --outline: #5b4038;
+  --outline: #574a7a;
   --border: color-mix(in srgb, var(--outline) 45%, transparent);
   --ring: color-mix(in srgb, var(--accent) 55%, transparent);
   --radius: 0.5rem;
@@ -31,7 +35,8 @@
   --radius-lg: 0.75rem;
   --radius-xl: 1rem;
   --shadow-soft: 0 1px 0 color-mix(in srgb, var(--outline) 18%, transparent);
-  --shadow-elevated: 0 12px 40px rgba(0, 0, 0, 0.45);
+  --shadow-elevated: 0 12px 40px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(139, 92, 246, 0.08);
+  --shadow-glow: 0 8px 30px -8px rgba(255, 74, 92, 0.55);
   --shadow-panel: 0 8px 28px rgba(0, 0, 0, 0.35);
   --space-page-x: 1rem;
   --space-section: 3.5rem;
@@ -90,9 +95,11 @@ html {
 
 body {
   background:
-    radial-gradient(1000px 520px at 8% -8%, rgba(255, 90, 31, 0.1), transparent 55%),
-    radial-gradient(800px 480px at 92% 0%, rgba(31, 31, 34, 0.95), transparent 50%),
+    radial-gradient(900px 520px at 6% -10%, rgba(255, 90, 31, 0.2), transparent 60%),
+    radial-gradient(800px 500px at 96% -6%, rgba(255, 61, 139, 0.16), transparent 60%),
+    radial-gradient(1100px 700px at 50% 115%, rgba(139, 92, 246, 0.16), transparent 60%),
     var(--background);
+  background-attachment: fixed;
   color: var(--foreground);
   font-family: var(--font-body), ui-sans-serif, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -338,4 +345,19 @@ main {
 #qr-reader img[alt="Info icon"],
 #qr-reader__dashboard_section_csr {
   display: none !important;
+}
+
+
+/* ---- Livelier accents (theme refresh) ---- */
+.tl-gradient-text {
+  background: var(--accent-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.tl-surface:hover {
+  border-color: color-mix(in srgb, var(--accent-3) 35%, transparent);
+}
+::selection {
+  background: color-mix(in srgb, var(--accent-2) 45%, transparent);
 }

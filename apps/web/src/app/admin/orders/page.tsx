@@ -11,10 +11,16 @@ import { StatusPill, statusTone } from "@/components/ui/status-pill";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import type { Prisma } from "@prisma/client";
+import {
+  PAYMENT_STATUS_LABELS,
+  orderListStatusWhere,
+  resolveOrderListView,
+} from "@/lib/admin/order-list-filter";
+import { OrderStatusTabs } from "@/components/admin/order-status-tabs";
 
 export const dynamic = "force-dynamic";
 
-type Props = { searchParams: Promise<{ q?: string }> };
+type Props = { searchParams: Promise<{ q?: string; vis?: string }> };
 
 function maskRef(ref: string | null | undefined) {
   if (!ref) return "—";
@@ -25,8 +31,9 @@ function maskRef(ref: string | null | undefined) {
 export default async function AdminOrdersPage({ searchParams }: Props) {
   const session = await auth();
   const scope = await resolveOrgScopeForUser(session!.user.id, session!.user.globalRole);
-  const { q: rawQ } = await searchParams;
+  const { q: rawQ, vis } = await searchParams;
   const q = rawQ?.trim() ?? "";
+  const view = resolveOrderListView(vis, q.length > 0);
 
   if (scope.mode === "none" && !scope.isPlatformAdmin) {
     return (
@@ -72,6 +79,7 @@ export default async function AdminOrdersPage({ searchParams }: Props) {
 
   const where: Prisma.OrderWhereInput = {
     ...orgFilter,
+    ...orderListStatusWhere(view),
     ...(searchOr ? { OR: searchOr } : {}),
   };
 
@@ -102,7 +110,11 @@ export default async function AdminOrdersPage({ searchParams }: Props) {
         }
       />
 
+      <OrderStatusTabs basePath="/admin/orders" view={view} q={q} />
+
       <form className="flex flex-col gap-2 sm:flex-row sm:flex-wrap" method="get">
+        {/* Keep an explicitly chosen view; otherwise searching covers all statuses */}
+        {vis ? <input type="hidden" name="vis" value={view} /> : null}
         <Input
           name="q"
           defaultValue={q}
@@ -166,7 +178,7 @@ export default async function AdminOrdersPage({ searchParams }: Props) {
                       </p>
                       <div className="mt-1.5 flex flex-col items-end gap-1">
                         <StatusPill tone={statusTone(o.paymentStatus)}>
-                          {o.paymentStatus}
+                          {PAYMENT_STATUS_LABELS[o.paymentStatus]}
                         </StatusPill>
                       </div>
                     </div>
@@ -227,7 +239,7 @@ export default async function AdminOrdersPage({ searchParams }: Props) {
                       <td>
                         <div className="flex flex-wrap gap-1">
                           <StatusPill tone={statusTone(o.paymentStatus)}>
-                            {o.paymentStatus}
+                            {PAYMENT_STATUS_LABELS[o.paymentStatus]}
                           </StatusPill>
                           <StatusPill tone={statusTone(o.orderStatus)}>
                             {o.orderStatus}

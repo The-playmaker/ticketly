@@ -95,7 +95,7 @@ export default async function AdminSettingsPage() {
             <dt className="text-[color:var(--muted)]">Nexi Checkout</dt>
             <dd>
               {nexi.status === "operational" ? "Operational" : "Configuration Error"}
-              <span className="ml-2 text-xs text-zinc-400">({nexi.environment})</span>
+              <span className="ml-2 text-xs text-[color:var(--muted)]">({nexi.environment})</span>
             </dd>
           </div>
         </dl>

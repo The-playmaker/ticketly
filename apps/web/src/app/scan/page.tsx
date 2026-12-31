@@ -1,8 +1,9 @@
+import { withPermissions } from "@/lib/staff/staff-access";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { isDoorStaffOnly } from "@/lib/auth/event-access";
+import { isBarStaffOnly, isDoorStaffOnly } from "@/lib/auth/event-access";
 import {
   loadAccessibleScannerEvents,
   selectScannerEvent,
@@ -38,11 +39,16 @@ export default async function ScanPage({ searchParams }: Props) {
     eventAssignments: dbUser.eventAssignments,
   };
 
+  // Bar / runner has no scanner — send them to their own view
+  if (isBarStaffOnly(user)) redirect("/staff");
   const doorOnly = isDoorStaffOnly(user);
   const accessible = await loadAccessibleScannerEvents(user);
   const selected = selectScannerEvent(accessible, sp.event);
 
-  const chrome = doorOnly ? <DoorStaffChrome email={user.email} /> : null;
+  const tablesAllowed = doorOnly
+    ? [...(await withPermissions({ id: user.id, memberships: user.memberships })).permissions.values()].some((p) => p.staffView)
+    : false;
+  const chrome = doorOnly ? <DoorStaffChrome email={user.email} showTables={tablesAllowed} /> : null;
 
   if (!selected) {
     return (
