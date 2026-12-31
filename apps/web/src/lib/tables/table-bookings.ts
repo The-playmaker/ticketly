@@ -17,6 +17,9 @@ export function compareTableLabels(a: string | null, b: string | null): number {
   return a.localeCompare(b, "nb", { numeric: true, sensitivity: "base" });
 }
 
+/** Marker in GuestListEntry.comment for bookings typed in by admin. */
+export const MANUAL_BOOKING_MARK = "Bordbooking (manuell)";
+
 export function cleanTableLabel(raw: unknown): string {
   return typeof raw === "string" ? raw.replace(/\s+/g, " ").trim().slice(0, 40) : "";
 }
@@ -32,6 +35,8 @@ export type TableBookingRow = {
   pax: number;
   checkedIn: number;
   isTableBooking: boolean;
+  /** Entered by hand in admin (phone/Instagram bookings), no QR ticket. */
+  manual: boolean;
   tableLabel: string | null;
   note: string | null;
 };
@@ -115,14 +120,16 @@ export async function loadTableBookings(
       pax: live.length,
       checkedIn: live.filter((t) => t.status === TicketStatus.CHECKED_IN).length,
       isTableBooking,
+      manual: false,
       tableLabel: o.tableAssignment?.tableLabel ?? null,
       note: o.tableAssignment?.note ?? null,
     });
   }
 
   for (const g of guests) {
+    const manual = (g.comment ?? "").startsWith(MANUAL_BOOKING_MARK);
     const isTableBooking =
-      g.partySize > 1 || (g.ticketType ? isTableTicketType(g.ticketType) : false);
+      manual || g.partySize > 1 || (g.ticketType ? isTableTicketType(g.ticketType) : false);
     if (!opts.all && !isTableBooking && !g.tableAssignment) continue;
     rows.push({
       kind: "guest",
@@ -130,11 +137,14 @@ export async function loadTableBookings(
       name: g.name,
       phone: g.phone,
       email: g.email,
-      reference: "Gjesteliste",
-      products: [g.ticketType?.name, g.comment].filter(Boolean).join(" · ") || "Gjesteliste",
+      reference: manual ? "Manuell booking" : "Gjesteliste",
+      products: manual
+        ? "Manuell bordbooking"
+        : [g.ticketType?.name, g.comment].filter(Boolean).join(" · ") || "Gjesteliste",
       pax: g.partySize,
       checkedIn: g.checkedInAt ? g.partySize : 0,
       isTableBooking,
+      manual,
       tableLabel: g.tableAssignment?.tableLabel ?? null,
       note: g.tableAssignment?.note ?? null,
     });

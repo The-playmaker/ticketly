@@ -4,12 +4,12 @@ import { randomBytes } from "node:crypto";
 
 const prisma = new PrismaClient();
 
-const ctx = vi.hoisted(() => ({ eventId: "", organizationId: "" }));
+const ctx = vi.hoisted(() => ({ eventId: "", organizationId: "", userId: "admin-test" }));
 vi.mock("@/lib/admin/org-access", () => ({
   requireEventManageAccess: vi.fn(async (id: string) => {
     if (id !== ctx.eventId) throw Object.assign(new Error("Forbidden"), { status: 403 });
     return {
-      user: { id: "admin-test" },
+      user: { id: ctx.userId },
       event: { id: ctx.eventId, organizationId: ctx.organizationId },
     };
   }),
@@ -18,6 +18,7 @@ vi.mock("@/lib/audit", () => ({ writeAuditLog: vi.fn(async () => undefined) }));
 
 import { loadTableBookings, groupByTable } from "@/lib/tables/table-bookings";
 import { PUT } from "@/app/api/admin/events/[id]/tables/route";
+import { POST as MANUAL_POST, PATCH as MANUAL_PATCH, DELETE as MANUAL_DELETE } from "@/app/api/admin/events/[id]/tables/manual/route";
 
 const tag = randomBytes(3).toString("hex");
 const put = (body: unknown, eventId = ctx.eventId) =>
@@ -39,6 +40,8 @@ describe("table seating (bordplassering)", () => {
     const event = events[0]!;
     ctx.eventId = event.id;
     ctx.organizationId = event.organizationId;
+    const admin = await prisma.user.findFirst({ select: { id: true } });
+    ctx.userId = admin!.id;
 
     const bordType = await prisma.ticketType.create({
       data: { eventId: event.id, name: `Bord 6 pers ${tag}`, price: 300000, quantityTotal: 10, admissionCount: 6 },
@@ -144,6 +147,37 @@ describe("table seating (bordplassering)", () => {
     rows = await loadTableBookings(ctx.eventId);
     expect(rows.find((r) => r.id === regularOrderId)).toBeUndefined();
     expect(await prisma.tableAssignment.count({ where: { orderId: regularOrderId } })).toBe(0);
+  });
+
+  it("manual table bookings: create, show, mark arrived, delete", async () => {
+    const params = { params: Promise.resolve({ id: ctx.eventId }) };
+    const req = (method: string, body?: unknown, qs = "") =>
+      new Request(`http://x/api${qs}`, { method, body: body ? JSON.stringify(body) : undefined });
+
+    let res = await MANUAL_POST(req("POST", { name: `  Instagram ${tag} `, phone: "+47 900 00 000", partySize: 8, tableLabel: "VIP 1", note: "Betalt Vipps" }), params);
+    expect(res.status).toBe(201);
+    const { id } = (await res.json()) as { id: string };
+
+    let row = (await loadTableBookings(ctx.eventId)).find((r) => r.id === id)!;
+    expect(row).toMatchObject({ kind: "guest", manual: true, name: `Instagram ${tag}`, pax: 8, checkedIn: 0, tableLabel: "VIP 1", note: "Betalt Vipps" });
+
+    res = await MANUAL_PATCH(req("PATCH", { id, arrived: true }), params);
+    expect(res.status).toBe(200);
+    row = (await loadTableBookings(ctx.eventId)).find((r) => r.id === id)!;
+    expect(row.checkedIn).toBe(8);
+
+    // Validation
+    expect((await MANUAL_POST(req("POST", { name: " ", partySize: 2 }), params)).status).toBe(400);
+    expect((await MANUAL_POST(req("POST", { name: "X", partySize: 0 }), params)).status).toBe(400);
+
+    // Only manual bookings can be deleted/marked through this route
+    expect((await MANUAL_DELETE(req("DELETE", undefined, `?bookingId=${guestId}`), params)).status).toBe(404);
+    expect((await MANUAL_PATCH(req("PATCH", { id: guestId, arrived: true }), params)).status).toBe(404);
+
+    res = await MANUAL_DELETE(req("DELETE", undefined, `?bookingId=${id}`), params);
+    expect(res.status).toBe(200);
+    expect(await prisma.guestListEntry.count({ where: { id } })).toBe(0);
+    expect(await prisma.tableAssignment.count({ where: { guestListEntryId: id } })).toBe(0);
   });
 
   it("refuses bookings from another event", async () => {
