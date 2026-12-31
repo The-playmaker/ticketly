@@ -6,7 +6,7 @@ import { requireEventAccess } from "@/lib/admin/org-access";
 import { loadTableBookings } from "@/lib/tables/table-bookings";
 import { TableSeatingClient } from "@/components/admin/table-seating-client";
 import { FloorPlanClient } from "@/components/admin/floor-plan-client";
-import { loadFloorPlan } from "@/lib/tables/floor-plan";
+import { loadFloorPlanForEvent } from "@/lib/tables/floor-plan";
 import { Button } from "@/components/ui/button";
 
 type Props = {
@@ -30,7 +30,7 @@ export default async function EventTablesPage({ params, searchParams }: Props) {
   const all = vis === "alle" && !mapView;
   const [rows, floor] = await Promise.all([
     loadTableBookings(event.id, { all }),
-    mapView ? loadFloorPlan(event.organizationId) : Promise.resolve(null),
+    mapView ? loadFloorPlanForEvent(event.id) : Promise.resolve(null),
   ]);
 
   const assigned = rows.filter((r) => r.tableLabel);
@@ -61,7 +61,18 @@ export default async function EventTablesPage({ params, searchParams }: Props) {
     return (
       <div className="space-y-4">
         {viewSwitch}
-        <FloorPlanClient eventId={event.id} initialPlan={floor.plan} saved={floor.saved} rows={rows} canEdit />
+        <p className="text-sm text-[color:var(--muted)]">
+          Lokale: <span className="font-medium text-foreground">{floor.venueName || "Standard (ingen sted satt)"}</span> · kartet er felles for alle arrangementer her.
+        </p>
+        <FloorPlanClient
+          eventId={event.id}
+          initialPlan={floor.plan}
+          saved={floor.saved}
+          rows={rows}
+          canEdit
+          venueName={floor.venueName}
+          editorHref={`/admin/venues/edit?org=${encodeURIComponent(floor.organizationId)}&name=${encodeURIComponent(floor.venueName)}&back=${encodeURIComponent(`${base}?visning=kart`)}`}
+        />
       </div>
     );
   }

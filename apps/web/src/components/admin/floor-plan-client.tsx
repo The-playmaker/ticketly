@@ -226,12 +226,12 @@ function FloorSvg({
             return (
               <g
                 key={item.id}
-                transform={`translate(${item.x} ${item.y})`}
+                transform={`translate(${item.x} ${item.y}) rotate(${item.rotation || 0} ${item.w / 2} ${item.h / 2})`}
                 onPointerDown={(e) => editing && start(e, item, "move")}
                 style={{ cursor: editing ? "move" : "default" }}
               >
                 <rect width={item.w} height={item.h} rx={8} fill={c.decor.fill} stroke={selected ? "#60a5fa" : c.decor.stroke} strokeWidth={selected ? 4 : 2} strokeDasharray={selected ? undefined : "10 8"} />
-                <text x={item.w / 2} y={item.h / 2} textAnchor="middle" dominantBaseline="middle" fontSize={fontBase * 0.85} fill={c.muted.fill} style={{ pointerEvents: "none" }}>
+                <text x={item.w / 2} y={item.h / 2} textAnchor="middle" dominantBaseline="middle" fontSize={fontBase * 0.85} fill={c.muted.fill} style={{ pointerEvents: "none" }} transform={`rotate(${-(item.rotation || 0)} ${item.w / 2} ${item.h / 2})`}>
                   {item.label || (item.decor ? DECOR_LABEL[item.decor] : "")}
                 </text>
                 {editing && selected ? (
@@ -271,12 +271,12 @@ function FloorSvg({
           return (
             <g
               key={item.id}
-              transform={`translate(${item.x} ${item.y})`}
+              transform={`translate(${item.x} ${item.y}) rotate(${item.rotation || 0} ${item.w / 2} ${item.h / 2})`}
               onPointerDown={(e) => start(e, item, "move")}
               style={{ cursor: editing ? "move" : "pointer" }}
             >
               <TableShape item={item} fill={col.fill} stroke={selected ? "#60a5fa" : col.stroke} strokeWidth={selected ? 6 : 3} />
-              <g style={{ pointerEvents: "none" }}>
+              <g style={{ pointerEvents: "none" }} transform={`rotate(${-(item.rotation || 0)} ${item.w / 2} ${item.h / 2})`}>
                 {lines.map((l, i) => {
                   const y = cursor + l.size / 2;
                   cursor += l.size + gap;
@@ -421,6 +421,8 @@ export function FloorPlanClient({
   rows,
   canEdit,
   restricted = false,
+  editorHref,
+  venueName,
 }: {
   eventId: string;
   initialPlan: FloorPlan;
@@ -429,6 +431,9 @@ export function FloorPlanClient({
   canEdit: boolean;
   /** Bar / runner view: no print, phone, order links or editing hints. */
   restricted?: boolean;
+  /** Full venue layout editor (shared by all events at the venue). */
+  editorHref?: string;
+  venueName?: string;
 }) {
   const router = useRouter();
   const [plan, setPlan] = useState<FloorPlan>(initialPlan);
@@ -436,7 +441,9 @@ export function FloorPlanClient({
   const [selected, setSelected] = useState<{ floorId: string; id: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(
-    saved || !canEdit ? null : { ok: true, text: "Dette er et forslag laget fra tegningen. Trykk «Rediger kart» for å flytte og gi nytt navn til bord, og «Lagre» når det stemmer." }
+    saved || !canEdit
+      ? null
+      : { ok: true, text: `Ingen lagret bordkart for ${venueName || "dette lokalet"} ennå – dette er et forslag. Trykk «Rediger bordkart» for å lage det.` }
   );
   const info = useTableInfo(rows);
 
@@ -487,7 +494,7 @@ export function FloorPlanClient({
       }
       setEditing(false);
       setSelected(null);
-      setMsg({ ok: true, text: "Bordkartet er lagret. Det brukes for alle arrangementer i organisasjonen." });
+      setMsg({ ok: true, text: "Bordkartet er lagret. Det brukes for alle arrangementer på dette lokalet." });
       router.refresh();
     } catch {
       setMsg({ ok: false, text: "Ingen nett – prøv igjen" });
@@ -522,7 +529,11 @@ export function FloorPlanClient({
             </>
           ) : (
             <>
-              {canEdit ? (
+              {canEdit && editorHref ? (
+                <Button asChild variant="outline" size="sm">
+                  <Link href={editorHref}>Rediger bordkart</Link>
+                </Button>
+              ) : canEdit ? (
                 <Button type="button" variant="outline" size="sm" onClick={() => { setEditing(true); setSelected(null); setMsg(null); }}>
                   Rediger kart
                 </Button>

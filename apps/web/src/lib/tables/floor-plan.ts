@@ -2,9 +2,10 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 
 /**
- * Venue floor plan (bordkart), one per organization — the room is the same for
- * every event. Stored as JSON in "VenueFloorPlan", created lazily like
- * TableAssignment so no manual migration is needed.
+ * Venue floor plan (bordkart), one per organization + venue (salgssted) — the
+ * room is the same for every event held there. Stored as JSON in
+ * "VenueLayout", created lazily like TableAssignment so no manual migration
+ * is needed.
  *
  * Coordinates are in floor units (each floor has its own width × height);
  * the SVG scales to the screen / paper.
@@ -131,16 +132,34 @@ export const DEFAULT_FLOOR_PLAN: FloorPlan = {
   ],
 };
 
+/** Empty starting point for a venue without a saved layout. */
+export const EMPTY_FLOOR_PLAN: FloorPlan = {
+  version: 1,
+  floors: [{ id: "hoved", name: "Hovedetasje", width: 1000, height: 700, items: [] }],
+};
+
+/**
+ * Layouts are stored per organization + venue ("salgssted"). The venue is
+ * matched by name (case/space-insensitive) so every event at "XO Drammen" —
+ * existing and future, even if each event got its own Venue row — shares one
+ * layout. Events without a venue use the organization's default ("").
+ */
+export function venueKeyFor(name: string | null | undefined): string {
+  return (name ?? "").replace(/\s+/g, " ").trim().toLowerCase().slice(0, 200);
+}
+
 const DDL = [
-  `CREATE TABLE IF NOT EXISTS "VenueFloorPlan" (
+  `CREATE TABLE IF NOT EXISTS "VenueLayout" (
     "organizationId" TEXT NOT NULL,
+    "venueKey" TEXT NOT NULL,
+    "venueName" TEXT NOT NULL,
     "layout" JSONB NOT NULL,
     "updatedById" TEXT,
     "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT "VenueFloorPlan_pkey" PRIMARY KEY ("organizationId")
+    CONSTRAINT "VenueLayout_pkey" PRIMARY KEY ("organizationId", "venueKey")
   )`,
   `DO $$ BEGIN
-    ALTER TABLE "VenueFloorPlan" ADD CONSTRAINT "VenueFloorPlan_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+    ALTER TABLE "VenueLayout" ADD CONSTRAINT "VenueLayout_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
   EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
 ];
 
@@ -150,7 +169,7 @@ export function ensureFloorPlanTable(): Promise<void> {
   if (!ready) {
     ready = (async () => {
       const exists = await prisma.$queryRaw<{ t: string | null }[]>`
-        SELECT to_regclass('public."VenueFloorPlan"')::text AS t
+        SELECT to_regclass('public."VenueLayout"')::text AS t
       `;
       if (exists[0]?.t) return;
       for (const sql of DDL) {
@@ -168,37 +187,107 @@ export function ensureFloorPlanTable(): Promise<void> {
   return ready;
 }
 
-/** Saved plan for the organization, or the default starting layout. */
-export async function loadFloorPlan(
-  organizationId: string
-): Promise<{ plan: FloorPlan; saved: boolean }> {
-  await ensureFloorPlanTable();
-  const rows = await prisma.$queryRaw<{ layout: unknown }[]>`
-    SELECT "layout" FROM "VenueFloorPlan" WHERE "organizationId" = ${organizationId}
-  `;
-  const parsed = rows[0] ? floorPlanSchema.safeParse(rows[0].layout) : null;
-  if (parsed?.success) return { plan: parsed.data, saved: true };
-  return { plan: DEFAULT_FLOOR_PLAN, saved: false };
+export type VenueLayoutResult = {
+  plan: FloorPlan;
+  saved: boolean;
+  organizationId: string;
+  venueKey: string;
+  venueName: string;
+  updatedAt: Date | null;
+};
+
+/** Starting template when nothing is saved: XO sketch for XO, otherwise empty. */
+function templateFor(venueName: string, orgName: string | null | undefined): FloorPlan {
+  return /\bxo\b/i.test(`${venueName} ${orgName ?? ""}`) ? DEFAULT_FLOOR_PLAN : EMPTY_FLOOR_PLAN;
 }
 
-export async function saveFloorPlan(
+export async function loadVenueLayout(
   organizationId: string,
+  venueName: string | null | undefined,
+  orgName?: string | null
+): Promise<VenueLayoutResult> {
+  await ensureFloorPlanTable();
+  const venueKey = venueKeyFor(venueName);
+  const rows = await prisma.$queryRaw<{ layout: unknown; venueName: string; updatedAt: Date }[]>`
+    SELECT "layout", "venueName", "updatedAt" FROM "VenueLayout"
+    WHERE "organizationId" = ${organizationId} AND "venueKey" = ${venueKey}
+  `;
+  const parsed = rows[0] ? floorPlanSchema.safeParse(rows[0].layout) : null;
+  const name = rows[0]?.venueName ?? (venueName?.trim() || "");
+  if (parsed?.success) {
+    return { plan: parsed.data, saved: true, organizationId, venueKey, venueName: name, updatedAt: rows[0]!.updatedAt };
+  }
+  return { plan: templateFor(name, orgName), saved: false, organizationId, venueKey, venueName: name, updatedAt: null };
+}
+
+/** Layout for the venue an event is held at. */
+export async function loadFloorPlanForEvent(eventId: string): Promise<VenueLayoutResult> {
+  const event = await prisma.event.findUniqueOrThrow({
+    where: { id: eventId },
+    select: { organizationId: true, venue: { select: { name: true } }, organization: { select: { name: true } } },
+  });
+  return loadVenueLayout(event.organizationId, event.venue?.name, event.organization.name);
+}
+
+export async function saveVenueLayout(
+  organizationId: string,
+  venueName: string | null | undefined,
   plan: FloorPlan,
   userId: string
 ): Promise<void> {
   await ensureFloorPlanTable();
+  const venueKey = venueKeyFor(venueName);
+  const name = venueName?.replace(/\s+/g, " ").trim().slice(0, 200) || "";
   const json = JSON.stringify(plan);
   await prisma.$executeRaw`
-    INSERT INTO "VenueFloorPlan" ("organizationId", "layout", "updatedById", "updatedAt")
-    VALUES (${organizationId}, ${json}::jsonb, ${userId}, NOW())
-    ON CONFLICT ("organizationId")
-    DO UPDATE SET "layout" = EXCLUDED."layout", "updatedById" = EXCLUDED."updatedById", "updatedAt" = NOW()
+    INSERT INTO "VenueLayout" ("organizationId", "venueKey", "venueName", "layout", "updatedById", "updatedAt")
+    VALUES (${organizationId}, ${venueKey}, ${name}, ${json}::jsonb, ${userId}, NOW())
+    ON CONFLICT ("organizationId", "venueKey")
+    DO UPDATE SET "layout" = EXCLUDED."layout", "venueName" = EXCLUDED."venueName",
+                  "updatedById" = EXCLUDED."updatedById", "updatedAt" = NOW()
   `;
+}
+
+/** Saved layouts for the given organizations (for the venues overview). */
+export async function listSavedLayouts(organizationIds: string[] | null) {
+  await ensureFloorPlanTable();
+  const rows = organizationIds
+    ? await prisma.$queryRaw<{ organizationId: string; venueKey: string; venueName: string; layout: unknown; updatedAt: Date }[]>`
+        SELECT "organizationId", "venueKey", "venueName", "layout", "updatedAt" FROM "VenueLayout"
+        WHERE "organizationId" = ANY(${organizationIds})
+      `
+    : await prisma.$queryRaw<{ organizationId: string; venueKey: string; venueName: string; layout: unknown; updatedAt: Date }[]>`
+        SELECT "organizationId", "venueKey", "venueName", "layout", "updatedAt" FROM "VenueLayout"
+      `;
+  return rows.map((r) => {
+    const parsed = floorPlanSchema.safeParse(r.layout);
+    return { ...r, plan: parsed.success ? parsed.data : null };
+  });
+}
+
+export function planStats(plan: FloorPlan) {
+  const tables = plan.floors.flatMap((f) => f.items.filter((i) => i.type === "table"));
+  return {
+    floors: plan.floors.length,
+    tables: tables.length,
+    seats: tables.reduce((s, t) => s + (t.seats ?? 0), 0),
+  };
 }
 
 /** Labels are matched case/space-insensitively ("vip 1" = "VIP 1"). */
 export function normalizeLabel(label: string | null | undefined): string {
   return (label ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+/** First problem with a plan, or null (empty / duplicate table names). */
+export function planProblem(plan: FloorPlan): string | null {
+  const labels = plan.floors.flatMap((f) =>
+    f.items.filter((i) => i.type === "table").map((i) => normalizeLabel(i.label))
+  );
+  if (labels.some((l) => !l)) return "Alle bord må ha et navn/nummer";
+  const dupe = labels.find((l, i) => labels.indexOf(l) !== i);
+  if (dupe) return `Bordnavnet «${dupe}» er brukt to ganger`;
+  return null;
 }
 
 export type TableStatus = "free" | "booked" | "partial" | "arrived";

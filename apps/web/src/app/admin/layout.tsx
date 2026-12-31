@@ -46,6 +46,7 @@ const fullNav = [
   { href: "/admin", label: "Oversikt" },
   { href: "/admin/events", label: "Arrangementer" },
   { href: "/admin/orders", label: "Ordrer / Support" },
+  { href: "/admin/venues", label: "Lokaler & bordkart" },
   { href: "/admin/promos", label: "Kampanjekoder" },
   { href: "/admin/promoters", label: "Promotører" },
   { href: "/admin/reports", label: "Analyse" },

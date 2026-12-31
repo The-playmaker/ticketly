@@ -2,7 +2,7 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { requireStaffEvent, requireStaffUser } from "@/lib/staff/staff-access";
 import { loadStaffAttendees, loadStaffTableRows } from "@/lib/staff/staff-data";
-import { loadFloorPlan } from "@/lib/tables/floor-plan";
+import { loadFloorPlanForEvent } from "@/lib/tables/floor-plan";
 import { StaffHeader } from "@/components/staff/staff-header";
 import { AutoRefresh, StaffAttendeeList, StaffTableList } from "@/components/staff/staff-lists";
 import { FloorPlanClient } from "@/components/admin/floor-plan-client";
@@ -32,7 +32,7 @@ export default async function StaffEventPage({ params, searchParams }: Props) {
   if (tab === "deltakere") {
     body = <StaffAttendeeList attendees={await loadStaffAttendees(event.id)} />;
   } else if (tab === "kart") {
-    const [rows, floor] = await Promise.all([loadStaffTableRows(event.id), loadFloorPlan(event.organizationId)]);
+    const [rows, floor] = await Promise.all([loadStaffTableRows(event.id), loadFloorPlanForEvent(event.id)]);
     body = (
       <FloorPlanClient eventId={event.id} initialPlan={floor.plan} saved={floor.saved} rows={rows} canEdit={false} restricted />
     );

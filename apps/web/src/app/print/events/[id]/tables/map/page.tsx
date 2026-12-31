@@ -5,7 +5,7 @@ import { formatInTimeZone } from "date-fns-tz";
 import { auth } from "@/lib/auth";
 import { requireEventAccess } from "@/lib/admin/org-access";
 import { loadTableBookings } from "@/lib/tables/table-bookings";
-import { loadFloorPlan } from "@/lib/tables/floor-plan";
+import { loadFloorPlanForEvent } from "@/lib/tables/floor-plan";
 import { FloorPlanPrint } from "@/components/admin/floor-plan-client";
 import { PrintButton } from "@/components/admin/print-button";
 
@@ -38,7 +38,7 @@ export default async function PrintFloorPlanPage({ params }: Props) {
   }
   const [rows, { plan }] = await Promise.all([
     loadTableBookings(event.id),
-    loadFloorPlan(event.organizationId),
+    loadFloorPlanForEvent(event.id),
   ]);
   const tz = event.timezone || "Europe/Oslo";
 
