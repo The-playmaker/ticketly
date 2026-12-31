@@ -12,6 +12,7 @@ import {
   ticketDisplay,
   previousFromCheckIn,
   ticketInclude,
+  previousCheckInQuery,
 } from "@/services/check-in-shared";
 
 export async function admitLockedTicket(
@@ -130,7 +131,7 @@ export async function admitLockedTicket(
     };
   }
   if (ticket.status === TicketStatus.CHECKED_IN) {
-    const prev = ticket.checkIns[0];
+    const prev = await tx.checkIn.findFirst(previousCheckInQuery(ticket.id));
     const prevMeta = previousFromCheckIn(prev);
     if (input.forceOverride) {
       const now = new Date();
