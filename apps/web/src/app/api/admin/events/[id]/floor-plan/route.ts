@@ -1,17 +1,15 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
 import { requireEventManageAccess } from "@/lib/admin/org-access";
 import { AppError, jsonError } from "@/lib/api-error";
 import { writeAuditLog } from "@/lib/audit";
 import { clientIp } from "@/lib/security/rate-limit";
-import { floorPlanSchema, planProblem, saveVenueLayout } from "@/lib/tables/floor-plan";
+import { floorPlanSchema, loadFloorPlanForEvent, planProblem, saveVenueLayout } from "@/lib/tables/floor-plan";
 
 type Ctx = { params: Promise<{ id: string }> };
 
 /**
  * PUT /api/admin/events/[id]/floor-plan
- * Save the floor plan of the venue this event is held at (shared by all
- * events at that venue).
+ * Save the floor plan this event uses (shared by all events using it).
  */
 export async function PUT(req: Request, ctx: Ctx) {
   try {
@@ -22,18 +20,16 @@ export async function PUT(req: Request, ctx: Ctx) {
     const problem = planProblem(parsed.data);
     if (problem) throw new AppError("VALIDATION_ERROR", problem, 400);
 
-    const venue = await prisma.event.findUnique({
-      where: { id: event.id },
-      select: { venue: { select: { name: true } } },
-    });
-    await saveVenueLayout(event.organizationId, venue?.venue?.name, parsed.data, user.id);
+    // Save to the layout this event uses (its picked map, or its own venue)
+    const current = await loadFloorPlanForEvent(event.id);
+    await saveVenueLayout(event.organizationId, current.venueName, parsed.data, user.id);
     await writeAuditLog({
       actorId: user.id,
       organizationId: event.organizationId,
       action: "FLOOR_PLAN_SAVED",
       entityType: "Organization",
       entityId: event.organizationId,
-      metadata: { venue: venue?.venue?.name ?? "", floors: parsed.data.floors.length },
+      metadata: { venue: current.venueName, floors: parsed.data.floors.length },
       ipAddress: clientIp(req),
     });
     return NextResponse.json({ ok: true });

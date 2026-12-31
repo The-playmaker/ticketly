@@ -1,3 +1,4 @@
+import { isBarStaffOnly } from "@/lib/auth/event-access";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { requireStaffEvent, requireStaffUser } from "@/lib/staff/staff-access";
@@ -42,7 +43,7 @@ export default async function StaffEventPage({ params, searchParams }: Props) {
 
   return (
     <>
-      <StaffHeader email={user.email} eventName={event.name} />
+      <StaffHeader email={user.email} eventName={event.name} adminHref={isBarStaffOnly(user) ? undefined : `/admin/events/${event.id}/tables?visning=kart`} />
       <main className="mx-auto max-w-5xl space-y-4 p-4">
         <nav className="grid grid-cols-3 gap-1 rounded-xl border border-[color:var(--outline)]/35 p-1" aria-label="Visning">
           {TABS.map((t) => (

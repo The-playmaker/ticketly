@@ -6,7 +6,8 @@ import { requireEventAccess } from "@/lib/admin/org-access";
 import { loadTableBookings } from "@/lib/tables/table-bookings";
 import { TableSeatingClient } from "@/components/admin/table-seating-client";
 import { FloorPlanClient } from "@/components/admin/floor-plan-client";
-import { loadFloorPlanForEvent } from "@/lib/tables/floor-plan";
+import { listSavedLayouts, loadFloorPlanForEvent, planStats, venueKeyFor } from "@/lib/tables/floor-plan";
+import { FloorPlanChoice } from "@/components/admin/floor-plan-choice";
 import { Button } from "@/components/ui/button";
 
 type Props = {
@@ -32,6 +33,11 @@ export default async function EventTablesPage({ params, searchParams }: Props) {
     loadTableBookings(event.id, { all }),
     mapView ? loadFloorPlanForEvent(event.id) : Promise.resolve(null),
   ]);
+  const layouts = mapView ? await listSavedLayouts([event.organizationId]) : [];
+  const layoutOptions = layouts
+    .filter((l) => l.plan)
+    .map((l) => ({ venueKey: l.venueKey, venueName: l.venueName, ...planStats(l.plan!) }))
+    .sort((a, b) => a.venueName.localeCompare(b.venueName, "nb"));
 
   const assigned = rows.filter((r) => r.tableLabel);
   const tables = new Set(assigned.map((r) => r.tableLabel));
@@ -61,10 +67,19 @@ export default async function EventTablesPage({ params, searchParams }: Props) {
     return (
       <div className="space-y-4">
         {viewSwitch}
-        <p className="text-sm text-[color:var(--muted)]">
-          Lokale: <span className="font-medium text-foreground">{floor.venueName || "Standard (ingen sted satt)"}</span> · kartet er felles for alle arrangementer her.
+        <FloorPlanChoice
+          eventId={event.id}
+          choiceKey={floor.choiceKey}
+          eventVenueName={floor.eventVenueName}
+          autoSaved={layoutOptions.some((o) => o.venueKey === venueKeyFor(floor.eventVenueName))}
+          options={layoutOptions}
+        />
+        <p className="text-xs text-[color:var(--muted)]">
+          Viser: <span className="font-medium text-foreground">{floor.venueName || "Standard"}</span>
+          {floor.saved ? "" : " (forslag – ikke lagret)"} · endringer i kartet gjelder alle arrangementer som bruker det.
         </p>
         <FloorPlanClient
+          key={`${floor.venueKey}:${floor.updatedAt?.getTime() ?? 0}`}
           eventId={event.id}
           initialPlan={floor.plan}
           saved={floor.saved}

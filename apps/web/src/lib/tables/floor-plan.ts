@@ -148,6 +148,9 @@ export function venueKeyFor(name: string | null | undefined): string {
   return (name ?? "").replace(/\s+/g, " ").trim().toLowerCase().slice(0, 200);
 }
 
+/** Key used for the org-wide map saved before layouts were per venue. */
+export const LEGACY_KEY = "tidligere lagret kart";
+
 const DDL = [
   `CREATE TABLE IF NOT EXISTS "VenueLayout" (
     "organizationId" TEXT NOT NULL,
@@ -161,6 +164,24 @@ const DDL = [
   `DO $$ BEGIN
     ALTER TABLE "VenueLayout" ADD CONSTRAINT "VenueLayout_organizationId_fkey" FOREIGN KEY ("organizationId") REFERENCES "Organization"("id") ON DELETE CASCADE ON UPDATE CASCADE;
   EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
+  `CREATE TABLE IF NOT EXISTS "EventFloorPlanChoice" (
+    "eventId" TEXT NOT NULL,
+    "venueKey" TEXT NOT NULL,
+    "updatedById" TEXT,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "EventFloorPlanChoice_pkey" PRIMARY KEY ("eventId")
+  )`,
+  `DO $$ BEGIN
+    ALTER TABLE "EventFloorPlanChoice" ADD CONSTRAINT "EventFloorPlanChoice_eventId_fkey" FOREIGN KEY ("eventId") REFERENCES "Event"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+  EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
+  // Org-wide map saved by the first version (one per organization) → keep it as its own choice
+  `DO $$ BEGIN
+    IF to_regclass('public."VenueFloorPlan"') IS NOT NULL THEN
+      INSERT INTO "VenueLayout" ("organizationId", "venueKey", "venueName", "layout", "updatedById", "updatedAt")
+      SELECT "organizationId", '${LEGACY_KEY}', 'Tidligere lagret kart', "layout", "updatedById", "updatedAt" FROM "VenueFloorPlan"
+      ON CONFLICT ("organizationId", "venueKey") DO NOTHING;
+    END IF;
+  END $$`,
 ];
 
 let ready: Promise<void> | null = null;
@@ -169,7 +190,7 @@ export function ensureFloorPlanTable(): Promise<void> {
   if (!ready) {
     ready = (async () => {
       const exists = await prisma.$queryRaw<{ t: string | null }[]>`
-        SELECT to_regclass('public."VenueLayout"')::text AS t
+        SELECT to_regclass('public."EventFloorPlanChoice"')::text AS t
       `;
       if (exists[0]?.t) return;
       for (const sql of DDL) {
@@ -220,13 +241,57 @@ export async function loadVenueLayout(
   return { plan: templateFor(name, orgName), saved: false, organizationId, venueKey, venueName: name, updatedAt: null };
 }
 
-/** Layout for the venue an event is held at. */
-export async function loadFloorPlanForEvent(eventId: string): Promise<VenueLayoutResult> {
-  const event = await prisma.event.findUniqueOrThrow({
-    where: { id: eventId },
-    select: { organizationId: true, venue: { select: { name: true } }, organization: { select: { name: true } } },
-  });
-  return loadVenueLayout(event.organizationId, event.venue?.name, event.organization.name);
+export type EventFloorPlan = VenueLayoutResult & {
+  /** Venue key the event picked explicitly, or null = automatic (its own venue). */
+  choiceKey: string | null;
+  /** The event's own venue name ("" when none). */
+  eventVenueName: string;
+};
+
+/**
+ * Layout for an event: the one picked for this event, otherwise the layout of
+ * the venue the event is held at.
+ */
+export async function loadFloorPlanForEvent(eventId: string): Promise<EventFloorPlan> {
+  await ensureFloorPlanTable();
+  const [event, choice] = await Promise.all([
+    prisma.event.findUniqueOrThrow({
+      where: { id: eventId },
+      select: { organizationId: true, venue: { select: { name: true } }, organization: { select: { name: true } } },
+    }),
+    prisma.$queryRaw<{ venueKey: string }[]>`
+      SELECT "venueKey" FROM "EventFloorPlanChoice" WHERE "eventId" = ${eventId}
+    `,
+  ]);
+  const eventVenueName = event.venue?.name?.trim() ?? "";
+  const choiceKey = choice[0]?.venueKey ?? null;
+  if (choiceKey !== null) {
+    const picked = await prisma.$queryRaw<{ venueName: string }[]>`
+      SELECT "venueName" FROM "VenueLayout"
+      WHERE "organizationId" = ${event.organizationId} AND "venueKey" = ${choiceKey}
+    `;
+    if (picked[0]) {
+      const r = await loadVenueLayout(event.organizationId, picked[0].venueName, event.organization.name);
+      return { ...r, choiceKey, eventVenueName };
+    }
+  }
+  const r = await loadVenueLayout(event.organizationId, eventVenueName, event.organization.name);
+  return { ...r, choiceKey: null, eventVenueName };
+}
+
+/** Pick which saved layout an event uses (null = automatic: the event's venue). */
+export async function setEventFloorPlanChoice(eventId: string, venueKey: string | null, userId: string) {
+  await ensureFloorPlanTable();
+  if (venueKey === null) {
+    await prisma.$executeRaw`DELETE FROM "EventFloorPlanChoice" WHERE "eventId" = ${eventId}`;
+    return;
+  }
+  await prisma.$executeRaw`
+    INSERT INTO "EventFloorPlanChoice" ("eventId", "venueKey", "updatedById", "updatedAt")
+    VALUES (${eventId}, ${venueKey}, ${userId}, NOW())
+    ON CONFLICT ("eventId") DO UPDATE SET "venueKey" = EXCLUDED."venueKey",
+      "updatedById" = EXCLUDED."updatedById", "updatedAt" = NOW()
+  `;
 }
 
 export async function saveVenueLayout(

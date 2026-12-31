@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
 const db = vi.hoisted(() => ({
-  event: { findUnique: vi.fn(async () => ({ venue: { name: "XO Drammen" } })) },
+  $queryRaw: vi.fn(async (): Promise<unknown[]> => [{ n: 1 }]),
 }));
+const loadForEvent = vi.hoisted(() => vi.fn(async () => ({ venueName: "XO Drammen" })));
+const choose = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock("@/lib/db", () => ({ prisma: db }));
 const access = vi.hoisted(() => vi.fn());
 const consoleSession = vi.hoisted(() => vi.fn());
@@ -20,6 +22,9 @@ vi.mock("@/lib/audit", () => ({ writeAuditLog: vi.fn(async () => undefined) }));
 vi.mock("@/lib/tables/floor-plan", async (orig) => ({
   ...(await orig<typeof import("@/lib/tables/floor-plan")>()),
   saveVenueLayout: save,
+  loadFloorPlanForEvent: loadForEvent,
+  setEventFloorPlanChoice: choose,
+  ensureFloorPlanTable: vi.fn(async () => undefined),
 }));
 
 import {
@@ -34,6 +39,7 @@ import {
 } from "@/lib/tables/floor-plan";
 import { PUT } from "@/app/api/admin/events/[id]/floor-plan/route";
 import { PUT as PUT_VENUE } from "@/app/api/admin/venues/layout/route";
+import { PUT as PUT_CHOICE } from "@/app/api/admin/events/[id]/floor-plan/choice/route";
 
 const put = (body: unknown) =>
   PUT(new Request("http://x", { method: "PUT", body: JSON.stringify(body) }), {
@@ -113,5 +119,19 @@ describe("floor plan", () => {
     const other = await putVenue({ organizationId: "org2", venueName: "XO", plan: DEFAULT_FLOOR_PLAN });
     expect(other.status).not.toBe(200);
     expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("event can pick a saved map or go back to automatic", async () => {
+    access.mockResolvedValue({ user: { id: "u1" }, event: { id: "e1", organizationId: "org1" } });
+    const pick = (venueKey: string | null) =>
+      PUT_CHOICE(new Request("http://x", { method: "PUT", body: JSON.stringify({ venueKey }) }), {
+        params: Promise.resolve({ id: "e1" }),
+      });
+    expect((await pick("tidligere lagret kart")).status).toBe(200);
+    expect(choose).toHaveBeenLastCalledWith("e1", "tidligere lagret kart", "u1");
+    expect((await pick(null)).status).toBe(200);
+    expect(choose).toHaveBeenLastCalledWith("e1", null, "u1");
+    db.$queryRaw.mockResolvedValueOnce([]);
+    expect((await pick("finnes ikke")).status).toBe(404);
   });
 });
