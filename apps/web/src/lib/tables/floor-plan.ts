@@ -69,9 +69,10 @@ const d = (
 ): FloorItem => ({ id, type: "decor", label, decor, shape: "rect", x, y, w, h, rotation: 0 });
 
 /**
- * Starting layout drawn from XO Drammen's sketch (Lounge 3. etg with 3 booths;
- * 2. etg with a row of booths, tables along the walls and a big table at the
- * bottom). Organizers adjust it in "Rediger kart".
+ * Starting layout from XO Drammen's sketch: Lounge 3. etg with 3 booths;
+ * 2. etg with booths along the top, tables 3 and 4 stacked by the dance floor,
+ * 6–8 along the right wall and the big table 5 at the bottom.
+ * Organizers adjust it in "Rediger kart".
  */
 export const DEFAULT_FLOOR_PLAN: FloorPlan = {
   version: 1,
@@ -95,14 +96,14 @@ export const DEFAULT_FLOOR_PLAN: FloorPlan = {
       items: [
         t("t1", "1", 190, 30, 170, 190),
         t("t2", "2", 410, 40, 190, 210),
-        t("t3", "3", 650, 20, 180, 170),
+        t("t9", "9", 650, 20, 180, 170),
         d("trapp", "Trapp", "trapp", 860, 90, 120, 140),
-        d("dans", "Dansegulv", "dansegulv", 300, 300, 400, 280),
-        t("t4", "4", 230, 640, 220, 170, "rect", 6),
-        t("t6", "6", 740, 500, 170, 90, "rect", 4),
-        t("t7", "7", 740, 650, 170, 90, "rect", 4),
-        t("t8", "8", 740, 860, 170, 90, "rect", 4),
-        t("t9", "9", 720, 1060, 180, 90, "rect", 4),
+        t("t3", "3", 190, 600, 230, 150, "rect", 6),
+        t("t4", "4", 190, 800, 230, 160, "rect", 6),
+        d("dans", "Dansegulv", "dansegulv", 460, 560, 280, 460),
+        t("t6", "6", 790, 520, 170, 140, "rect", 4),
+        t("t7", "7", 790, 720, 170, 140, "rect", 4),
+        t("t8", "8", 790, 920, 170, 140, "rect", 4),
         t("t5", "5", 190, 1130, 260, 330, "booth", 10),
       ],
     },
