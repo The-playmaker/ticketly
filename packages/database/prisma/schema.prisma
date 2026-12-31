@@ -18,6 +18,8 @@ enum OrgRole {
   ORGANIZER_ADMIN
   EVENT_MANAGER
   DOOR_STAFF
+  /// Bar / runner: read-only attendees + tables for their events. No admin console.
+  BAR_STAFF
 }
 
 enum InvitationStatus {

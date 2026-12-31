@@ -338,12 +338,15 @@ export function FloorPlanClient({
   saved,
   rows,
   canEdit,
+  restricted = false,
 }: {
   eventId: string;
   initialPlan: FloorPlan;
   saved: boolean;
   rows: TableBookingRow[];
   canEdit: boolean;
+  /** Bar / runner view: no print, phone, order links or editing hints. */
+  restricted?: boolean;
 }) {
   const router = useRouter();
   const [plan, setPlan] = useState<FloorPlan>(initialPlan);
@@ -351,7 +354,7 @@ export function FloorPlanClient({
   const [selected, setSelected] = useState<{ floorId: string; id: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(
-    saved ? null : { ok: true, text: "Dette er et forslag laget fra tegningen. Trykk «Rediger kart» for å flytte og gi nytt navn til bord, og «Lagre» når det stemmer." }
+    saved || !canEdit ? null : { ok: true, text: "Dette er et forslag laget fra tegningen. Trykk «Rediger kart» for å flytte og gi nytt navn til bord, og «Lagre» når det stemmer." }
   );
   const info = useTableInfo(rows);
 
@@ -442,11 +445,13 @@ export function FloorPlanClient({
                   Rediger kart
                 </Button>
               ) : null}
-              <Button asChild size="sm">
-                <a href={`/print/events/${eventId}/tables/map`} target="_blank" rel="noopener">
-                  Skriv ut bordkart
-                </a>
-              </Button>
+              {restricted ? null : (
+                <Button asChild size="sm">
+                  <a href={`/print/events/${eventId}/tables/map`} target="_blank" rel="noopener">
+                    Skriv ut bordkart
+                  </a>
+                </Button>
+              )}
             </>
           )}
         </div>
@@ -556,11 +561,11 @@ export function FloorPlanClient({
                     <li key={`${b.kind}:${b.id}`} className="text-sm">
                       <div className="font-medium text-foreground">{b.name}</div>
                       <div className="text-xs text-[color:var(--muted)]">
-                        {b.pax} pers. · {b.checkedIn}/{b.pax} inne{b.phone ? ` · ${b.phone}` : ""}
+                        {b.pax} pers. · {b.checkedIn}/{b.pax} inne{b.phone && !restricted ? ` · ${b.phone}` : ""}
                       </div>
                       <div className="text-xs text-[color:var(--muted)]">{b.products}</div>
                       {b.note ? <div className="mt-1 rounded bg-[color:var(--surface-high)] px-2 py-1 text-xs">✎ {b.note}</div> : null}
-                      {b.kind === "order" ? (
+                      {restricted ? null : b.kind === "order" ? (
                         <Link className="text-xs text-[color:var(--accent)] hover:underline" href={`/admin/orders/${b.reference}`}>
                           {b.reference}
                         </Link>
@@ -571,7 +576,7 @@ export function FloorPlanClient({
                   ))}
                 </ul>
               ) : (
-                <p className="text-sm text-[color:var(--muted)]">Ledig. Sett bord {selItem.label} på en bestilling i listen.</p>
+                <p className="text-sm text-[color:var(--muted)]">{restricted ? "Ledig." : `Ledig. Sett bord ${selItem.label} på en bestilling i listen.`}</p>
               )}
             </div>
           ) : null}
@@ -582,7 +587,7 @@ export function FloorPlanClient({
               <div className="flex justify-between"><span className="text-[color:var(--muted)]">Personer på bord</span><span className="font-semibold tabular-nums">{[...info.values()].reduce((s, v) => s + v.pax, 0)}</span></div>
               <div className="flex justify-between"><span className="text-[color:var(--muted)]">Inne</span><span className="font-semibold tabular-nums">{[...info.values()].reduce((s, v) => s + v.checkedIn, 0)}</span></div>
               <div className="flex justify-between"><span className="text-[color:var(--muted)]">Bestillinger uten bord</span><span className="font-semibold tabular-nums">{unassigned.length}</span></div>
-              {offMap.length > 0 ? (
+              {offMap.length > 0 && !restricted ? (
                 <div className="pt-2 text-xs text-amber-300">
                   Ikke på kartet: {offMap.map(([, v]) => `«${v.bookings[0]?.tableLabel}»`).join(", ")}. Gi et bord samme navn i «Rediger kart», eller rett bordet i listen.
                 </div>

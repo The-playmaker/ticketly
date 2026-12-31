@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { canAccessAdmin, isSuperAdmin } from "@/lib/auth/rbac";
 import { requireAdminPageSession } from "@/lib/auth/session";
-import { isDoorStaffOnly } from "@/lib/auth/event-access";
+import { isBarStaffOnly, isDoorStaffOnly } from "@/lib/auth/event-access";
 import { formatMoney } from "@/lib/utils";
 import { EventService } from "@/services/event-service";
 import { getAdminOrgId, resolveOrgScopeForUser } from "@/lib/admin/org-access";
@@ -37,7 +37,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   if (!canAccessAdmin(user)) redirect("/");
 
-  // DOOR_STAFF-only: no admin console — scanner only
+  // Restricted staff: no admin console. Bar/runner → /staff, door → scanner.
+  if (isBarStaffOnly(user)) redirect("/staff");
   if (isDoorStaffOnly(user)) {
     redirect("/scan");
   }

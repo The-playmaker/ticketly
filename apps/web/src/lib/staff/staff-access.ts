@@ -1,0 +1,72 @@
+import { notFound, redirect } from "next/navigation";
+import { EventStatus, OrgRole } from "@prisma/client";
+import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import { isSuperAdmin } from "@/lib/auth/rbac";
+import { filterEventsByAssignment } from "@/lib/auth/event-access";
+
+/**
+ * Bar / runner view (/staff). Read-only attendees + tables.
+ * Allowed: BAR_STAFF (their events), plus org admins / event managers and
+ * super admins so they can see what the bar sees. Door staff use /scan.
+ */
+const STAFF_VIEW_ROLES: OrgRole[] = [OrgRole.ORGANIZER_ADMIN, OrgRole.EVENT_MANAGER, OrgRole.BAR_STAFF];
+
+const VISIBLE_STATUSES: EventStatus[] = [
+  EventStatus.PUBLISHED,
+  EventStatus.PAUSED,
+  EventStatus.SOLD_OUT,
+  EventStatus.COMPLETED,
+];
+
+export async function requireStaffUser(callbackUrl = "/staff") {
+  const session = await auth();
+  if (!session?.user?.id) redirect(`/login?callbackUrl=${encodeURIComponent(callbackUrl)}`);
+  // Fresh from DB — never trust a possibly stale JWT for access decisions
+  const user = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    include: {
+      memberships: { where: { isActive: true } },
+      eventAssignments: { select: { eventId: true } },
+    },
+  });
+  if (!user?.isActive) redirect(`/login?callbackUrl=${encodeURIComponent(callbackUrl)}`);
+  return user;
+}
+
+type StaffUser = Awaited<ReturnType<typeof requireStaffUser>>;
+
+/** Events this user may see in the staff view, current/upcoming first. */
+export async function listStaffEvents(user: StaffUser) {
+  const platform = isSuperAdmin(user);
+  const orgIds = user.memberships
+    .filter((m) => STAFF_VIEW_ROLES.includes(m.role))
+    .map((m) => m.organizationId);
+  if (!platform && orgIds.length === 0) return [];
+
+  const since = new Date(Date.now() - 36 * 3600_000); // tonight's event stays visible after midnight
+  const events = await prisma.event.findMany({
+    where: {
+      ...(platform ? {} : { organizationId: { in: orgIds } }),
+      status: { in: VISIBLE_STATUSES },
+      endsAt: { gte: since },
+    },
+    select: { id: true, name: true, startsAt: true, timezone: true, organizationId: true },
+    orderBy: { startsAt: "asc" },
+    take: 50,
+  });
+  if (platform) return events;
+  // Same assignment rules as everywhere else; only for staff-view roles
+  const allowedUser = {
+    ...user,
+    memberships: user.memberships.filter((m) => STAFF_VIEW_ROLES.includes(m.role)),
+  };
+  return filterEventsByAssignment(allowedUser, events);
+}
+
+export async function requireStaffEvent(user: StaffUser, eventId: string) {
+  const events = await listStaffEvents(user);
+  const event = events.find((e) => e.id === eventId);
+  if (!event) notFound();
+  return event;
+}

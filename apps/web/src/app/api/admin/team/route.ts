@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { ensureBarStaffRole } from "@/lib/auth/ensure-bar-staff-role";
 import { OrgRole } from "@prisma/client";
 import { z } from "zod";
 import { emailSchema } from "@ticketly/validation";
@@ -63,6 +64,7 @@ export async function POST(req: Request) {
     const orgId = await resolveOrgIdParam(user, body.organizationId, { requireOrg: true });
     if (!orgId) return NextResponse.json({ error: "No org" }, { status: 400 });
     await requireOrgAdmin(orgId);
+    if (body.role === OrgRole.BAR_STAFF) await ensureBarStaffRole();
 
     const result = await UserAdminService.inviteToOrganization({
       actorId: session.user.id,
@@ -114,6 +116,7 @@ export async function PATCH(req: Request) {
       );
     }
 
+    if (body.role === OrgRole.BAR_STAFF) await ensureBarStaffRole();
     return NextResponse.json(
       await UserAdminService.updateOrgMembership({
         actorId: session.user.id,

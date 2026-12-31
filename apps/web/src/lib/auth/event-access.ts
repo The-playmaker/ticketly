@@ -32,7 +32,8 @@ export function filterEventsByAssignment<
 
     if (
       membership.role === OrgRole.EVENT_MANAGER ||
-      membership.role === OrgRole.DOOR_STAFF
+      membership.role === OrgRole.DOOR_STAFF ||
+      membership.role === OrgRole.BAR_STAFF
     ) {
       if (assignedIds.size === 0) return true;
       return assignedIds.has(event.id);
@@ -49,15 +50,32 @@ export function canAccessAssignedEvent(
   return filterEventsByAssignment(user, [event]).length === 1;
 }
 
-export function isDoorStaffOnly(
-  user:
-    | { globalRole: GlobalRole; memberships?: { role: OrgRole; isActive: boolean }[] }
-    | null
-    | undefined
-): boolean {
+type RoleUser =
+  | { globalRole: GlobalRole; memberships?: { role: OrgRole; isActive: boolean }[] }
+  | null
+  | undefined;
+
+/** Roles that never get the admin console (scanner / staff view only). */
+const RESTRICTED_ROLES: OrgRole[] = [OrgRole.DOOR_STAFF, OrgRole.BAR_STAFF];
+
+/**
+ * True when every active membership is a restricted staff role (door or
+ * bar/runner). All admin-console gates use this, so restricted users are
+ * denied by default everywhere.
+ */
+export function isDoorStaffOnly(user: RoleUser): boolean {
   if (!user) return false;
   if (user.globalRole === "SUPER_ADMIN") return false;
   const active = user.memberships?.filter((m) => m.isActive) ?? [];
   if (!active.length) return false;
-  return active.every((m) => m.role === OrgRole.DOOR_STAFF);
+  return active.every((m) => RESTRICTED_ROLES.includes(m.role));
+}
+
+/** Bar / runner only → lands on /staff (attendees + tables, read-only). */
+export function isBarStaffOnly(user: RoleUser): boolean {
+  if (!user) return false;
+  if (user.globalRole === "SUPER_ADMIN") return false;
+  const active = user.memberships?.filter((m) => m.isActive) ?? [];
+  if (!active.length) return false;
+  return active.every((m) => m.role === OrgRole.BAR_STAFF);
 }

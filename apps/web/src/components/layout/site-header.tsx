@@ -1,14 +1,15 @@
 import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
-import { isDoorStaffOnly } from "@/lib/auth/event-access";
+import { isBarStaffOnly, isDoorStaffOnly } from "@/lib/auth/event-access";
 import { MobileNav } from "@/components/layout/mobile-nav";
 
 export async function SiteHeader() {
   const session = await auth();
+  const barOnly = isBarStaffOnly(session?.user);
   const doorOnly = isDoorStaffOnly(session?.user);
-  const staffHome = doorOnly ? "/scan" : "/admin";
-  const staffLabel = doorOnly ? "Scanner" : "Admin";
+  const staffHome = barOnly ? "/staff" : doorOnly ? "/scan" : "/admin";
+  const staffLabel = barOnly ? "Bord & deltakere" : doorOnly ? "Scanner" : "Admin";
   const hasStaffAccess =
     Boolean(session?.user) &&
     (session!.user.globalRole === "SUPER_ADMIN" || (session!.user.memberships?.length ?? 0) > 0);

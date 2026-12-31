@@ -1,4 +1,4 @@
-import { isDoorStaffOnly } from "@/lib/auth/event-access";
+import { isBarStaffOnly, isDoorStaffOnly } from "@/lib/auth/event-access";
 import type { GlobalRole, OrgRole } from "@prisma/client";
 
 /**
@@ -15,6 +15,7 @@ export function resolvePostLoginPath(
     | undefined,
   callbackUrl = "/admin"
 ): string {
+  if (isBarStaffOnly(user)) return "/staff";
   if (isDoorStaffOnly(user)) return "/scan";
   return callbackUrl || "/admin";
 }

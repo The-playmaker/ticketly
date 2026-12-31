@@ -31,10 +31,10 @@ type Invite = {
   restrictedEventIds: string[];
 };
 
-const ROLES = ["ORGANIZER_ADMIN", "EVENT_MANAGER", "DOOR_STAFF"] as const;
+const ROLES = ["ORGANIZER_ADMIN", "EVENT_MANAGER", "DOOR_STAFF", "BAR_STAFF"] as const;
 
 function usesEventAssignment(role: string) {
-  return role === "DOOR_STAFF" || role === "EVENT_MANAGER";
+  return role === "DOOR_STAFF" || role === "EVENT_MANAGER" || role === "BAR_STAFF";
 }
 
 function MemberEventAccessEditor({
@@ -95,7 +95,7 @@ function MemberEventAccessEditor({
           })
         )}
       </div>
-      {(member.role === "EVENT_MANAGER" || member.role === "DOOR_STAFF") &&
+      {(member.role === "EVENT_MANAGER" || member.role === "DOOR_STAFF" || member.role === "BAR_STAFF") &&
       selected.length === 0 ? (
         <p className="text-[10px] text-[color:var(--muted)]">
           Tom = alle events
@@ -219,14 +219,19 @@ export function TeamAdminClient({
                 </option>
               ))}
             </select>
+            {role === "BAR_STAFF" ? (
+              <p className="mt-1 text-xs text-[color:var(--muted)]">
+                Ser bare deltakere og bord (egen enkel side). Ingen admin, beløp, kontaktinfo eller innstillinger.
+              </p>
+            ) : null}
           </div>
         </div>
         {usesEventAssignment(role) ? (
           <div className="mt-3">
             <Label>
               Eventtilgang
-              {role === "DOOR_STAFF"
-                ? " (tom = ingen scanner-tilgang)"
+              {role === "DOOR_STAFF" || role === "BAR_STAFF"
+                ? " (valgfritt — tom = alle arrangementer)"
                 : " (valgfritt — tom = alle)"}
             </Label>
             <div className="mt-2 flex max-h-40 flex-wrap gap-2 overflow-y-auto">

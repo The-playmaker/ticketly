@@ -5,6 +5,7 @@ export const ORG_ROLE_LABELS: Record<OrgRole, string> = {
   [OrgRole.ORGANIZER_ADMIN]: "Administrator",
   [OrgRole.EVENT_MANAGER]: "Eventansvarlig",
   [OrgRole.DOOR_STAFF]: "Dør / scanner",
+  [OrgRole.BAR_STAFF]: "Bar / runner",
 };
 
 export const GLOBAL_ROLE_LABELS: Partial<Record<GlobalRole, string>> = {
