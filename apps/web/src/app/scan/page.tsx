@@ -1,3 +1,4 @@
+import { withPermissions } from "@/lib/staff/staff-access";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { auth } from "@/lib/auth";
@@ -44,7 +45,10 @@ export default async function ScanPage({ searchParams }: Props) {
   const accessible = await loadAccessibleScannerEvents(user);
   const selected = selectScannerEvent(accessible, sp.event);
 
-  const chrome = doorOnly ? <DoorStaffChrome email={user.email} /> : null;
+  const tablesAllowed = doorOnly
+    ? [...(await withPermissions({ id: user.id, memberships: user.memberships })).permissions.values()].some((p) => p.staffView)
+    : false;
+  const chrome = doorOnly ? <DoorStaffChrome email={user.email} showTables={tablesAllowed} /> : null;
 
   if (!selected) {
     return (

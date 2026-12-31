@@ -1,7 +1,7 @@
-import { isBarStaffOnly } from "@/lib/auth/event-access";
+import { isBarStaffOnly, isDoorStaffOnly } from "@/lib/auth/event-access";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
-import { requireStaffEvent, requireStaffUser } from "@/lib/staff/staff-access";
+import { hasStaffPermission, requireStaffEvent, requireStaffUser } from "@/lib/staff/staff-access";
 import { loadStaffAttendees, loadStaffTableRows } from "@/lib/staff/staff-data";
 import { loadFloorPlanForEvent } from "@/lib/tables/floor-plan";
 import { StaffHeader } from "@/components/staff/staff-header";
@@ -27,6 +27,7 @@ export default async function StaffEventPage({ params, searchParams }: Props) {
   const user = await requireStaffUser(`/staff/events/${id}`);
   const event = await requireStaffEvent(user, id);
   const tab = TABS.find((t) => t.v === v)?.v ?? "bord";
+  const canSeat = hasStaffPermission(user, event.organizationId, "seat");
 
   const base = `/staff/events/${event.id}`;
   let body: React.ReactNode;
@@ -35,15 +36,15 @@ export default async function StaffEventPage({ params, searchParams }: Props) {
   } else if (tab === "kart") {
     const [rows, floor] = await Promise.all([loadStaffTableRows(event.id), loadFloorPlanForEvent(event.id)]);
     body = (
-      <FloorPlanClient key={floor.venueKey} eventId={event.id} initialPlan={floor.plan} saved={floor.saved} rows={rows} canEdit={false} restricted canSeat />
+      <FloorPlanClient key={floor.venueKey} eventId={event.id} initialPlan={floor.plan} saved={floor.saved} rows={rows} canEdit={false} restricted canSeat={canSeat} />
     );
   } else {
-    body = <StaffTableList eventId={event.id} rows={await loadStaffTableRows(event.id)} />;
+    body = <StaffTableList eventId={event.id} canSeat={canSeat} rows={await loadStaffTableRows(event.id)} />;
   }
 
   return (
     <>
-      <StaffHeader email={user.email} eventName={event.name} adminHref={isBarStaffOnly(user) ? undefined : `/admin/events/${event.id}/tables?visning=kart`} />
+      <StaffHeader email={user.email} eventName={event.name} adminHref={isBarStaffOnly(user) ? undefined : isDoorStaffOnly(user) ? `/scan?event=${event.id}` : `/admin/events/${event.id}/tables?visning=kart`} backLabel={isDoorStaffOnly(user) && !isBarStaffOnly(user) ? "← Skanner" : undefined} />
       <main className="mx-auto max-w-5xl space-y-4 p-4">
         <nav className="grid grid-cols-3 gap-1 rounded-xl border border-[color:var(--outline)]/35 p-1" aria-label="Visning">
           {TABS.map((t) => (

@@ -37,7 +37,7 @@ function Search({ value, onChange, placeholder }: { value: string; onChange: (v:
   );
 }
 
-export function StaffTableList({ rows, eventId }: { rows: TableBookingRow[]; eventId: string }) {
+export function StaffTableList({ rows, eventId, canSeat = true }: { rows: TableBookingRow[]; eventId: string; canSeat?: boolean }) {
   const [q, setQ] = useState("");
   const groups = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -86,7 +86,7 @@ export function StaffTableList({ rows, eventId }: { rows: TableBookingRow[]; eve
                         <span className="text-sm tabular-nums text-[color:var(--muted)]">
                           {Math.min(r.checkedIn, r.pax)}/{r.pax} inne{r.seated ? " · ved bordet" : ""}
                         </span>
-                        <SeatButton key={`${r.assignmentId}-${r.seated}`} eventId={eventId} row={r} />
+                        {canSeat ? <SeatButton key={`${r.assignmentId}-${r.seated}`} eventId={eventId} row={r} /> : null}
                       </div>
                     ) : null}
                   </li>

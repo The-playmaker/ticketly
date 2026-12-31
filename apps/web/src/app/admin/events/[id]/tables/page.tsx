@@ -3,6 +3,7 @@ import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { requireEventAccess } from "@/lib/admin/org-access";
+import { effectivePermissions, loadUserOverrides } from "@/lib/auth/member-permissions";
 import { loadTableBookings } from "@/lib/tables/table-bookings";
 import { TableSeatingClient } from "@/components/admin/table-seating-client";
 import { FloorPlanClient } from "@/components/admin/floor-plan-client";
@@ -23,11 +24,17 @@ export default async function EventTablesPage({ params, searchParams }: Props) {
   const mapView = visning === "kart";
   await auth();
   let event;
+  let user;
   try {
-    ({ event } = await requireEventAccess(id));
+    ({ event, user } = await requireEventAccess(id));
   } catch {
     notFound();
   }
+  const membership = user.memberships?.find((m) => m.organizationId === event.organizationId);
+  const canSeat =
+    user.globalRole === "SUPER_ADMIN" ||
+    (!!membership &&
+      effectivePermissions(membership.role, (await loadUserOverrides(user.id)).get(event.organizationId)).seat);
   const all = vis === "alle" && !mapView;
   const [rows, floor] = await Promise.all([
     loadTableBookings(event.id, { all }),
@@ -85,7 +92,7 @@ export default async function EventTablesPage({ params, searchParams }: Props) {
           saved={floor.saved}
           rows={rows}
           canEdit
-          canSeat
+          canSeat={canSeat}
           venueName={floor.venueName}
           editorHref={`/admin/venues/edit?org=${encodeURIComponent(floor.organizationId)}&name=${encodeURIComponent(floor.venueName)}&back=${encodeURIComponent(`${base}?visning=kart`)}`}
         />

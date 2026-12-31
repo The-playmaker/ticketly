@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { AppError, jsonError } from "@/lib/api-error";
 import { writeAuditLog } from "@/lib/audit";
 import { clientIp } from "@/lib/security/rate-limit";
-import { findStaffEvent } from "@/lib/staff/staff-access";
+import { findStaffEvent, hasStaffPermission, withPermissions } from "@/lib/staff/staff-access";
 import { ensureTableAssignmentTable } from "@/lib/tables/ensure-table-assignment";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -33,8 +33,12 @@ export async function POST(req: Request, ctx: Ctx) {
       },
     });
     if (!user?.isActive) throw new AppError("UNAUTHORIZED", "Logg inn på nytt", 401);
-    const event = await findStaffEvent(user, id);
+    const staffUser = await withPermissions(user);
+    const event = await findStaffEvent(staffUser, id);
     if (!event) throw new AppError("FORBIDDEN", "Ingen tilgang til dette arrangementet", 403);
+    if (!hasStaffPermission(staffUser, event.organizationId, "seat")) {
+      throw new AppError("FORBIDDEN", "Du har ikke tilgang til å markere kommet", 403);
+    }
 
     const parsed = bodySchema.safeParse(await req.json());
     if (!parsed.success) throw new AppError("VALIDATION_ERROR", "Ugyldig forespørsel", 400);

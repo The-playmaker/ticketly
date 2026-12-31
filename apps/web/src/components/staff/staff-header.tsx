@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-export function StaffHeader({ email, eventName, adminHref }: { email: string; eventName?: string; adminHref?: string }) {
+export function StaffHeader({ email, eventName, adminHref, backLabel = "← Admin" }: { email: string; eventName?: string; adminHref?: string; backLabel?: string }) {
   return (
     <header className="sticky top-0 z-30 border-b border-[color:var(--outline)]/30 bg-[color:var(--background)]/95 backdrop-blur">
       <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
@@ -13,7 +13,7 @@ export function StaffHeader({ email, eventName, adminHref }: { email: string; ev
         <div className="flex shrink-0 items-center gap-3 text-sm">
           {adminHref ? (
             <Link href={adminHref} className="rounded-md border border-[color:var(--outline)]/50 px-2.5 py-1 text-foreground hover:border-[color:var(--accent-3)]">
-              ← Admin
+              {backLabel}
             </Link>
           ) : null}
           <span className="hidden text-[color:var(--muted)] sm:inline">{email}</span>

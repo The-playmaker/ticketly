@@ -5,6 +5,7 @@ import { canManageTeam, isSuperAdmin } from "@/lib/auth/rbac";
 import { UserAdminService } from "@/services/user-admin-service";
 import { prisma } from "@/lib/db";
 import { TeamAdminClient } from "@/components/admin/team-admin-client";
+import { loadOrgOverrides } from "@/lib/auth/member-permissions";
 import { NoOrganizationPanel } from "@/components/admin/no-organization-panel";
 import { SelectOrganizationPrompt } from "@/components/admin/select-organization-prompt";
 
@@ -42,7 +43,7 @@ export default async function TeamSettingsPage() {
     redirect("/admin");
   }
 
-  const [org, team, events] = await Promise.all([
+  const [org, team, events, overrides] = await Promise.all([
     prisma.organization.findUnique({ where: { id: orgId } }),
     UserAdminService.listOrgTeam(orgId),
     prisma.event.findMany({
@@ -51,6 +52,7 @@ export default async function TeamSettingsPage() {
       orderBy: { startsAt: "desc" },
       take: 100,
     }),
+    loadOrgOverrides(orgId),
   ]);
 
   return (
@@ -63,7 +65,7 @@ export default async function TeamSettingsPage() {
       </div>
       <TeamAdminClient
         organizationId={orgId}
-        members={team.members}
+        members={team.members.map((m) => ({ ...m, permissionOverrides: overrides.get(m.userId) ?? {} }))}
         invitations={team.invitations}
         events={events}
         currentUserId={user.id}

@@ -4,13 +4,13 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { isSuperAdmin } from "@/lib/auth/rbac";
 import { filterEventsByAssignment } from "@/lib/auth/event-access";
+import { effectivePermissions, loadUserOverrides, type EffectivePermissions } from "@/lib/auth/member-permissions";
 
 /**
  * Bar / runner view (/staff). Read-only attendees + tables.
- * Allowed: BAR_STAFF (their events), plus org admins / event managers and
- * super admins so they can see what the bar sees. Door staff use /scan.
+ * Who may open it is decided per person: role default (admin, event manager,
+ * bar / runner) unless changed in Team («Bordvisning»). Super admins always.
  */
-const STAFF_VIEW_ROLES: OrgRole[] = [OrgRole.ORGANIZER_ADMIN, OrgRole.EVENT_MANAGER, OrgRole.BAR_STAFF];
 
 const VISIBLE_STATUSES: EventStatus[] = [
   EventStatus.SCHEDULED,
@@ -32,7 +32,28 @@ export async function requireStaffUser(callbackUrl = "/staff") {
     },
   });
   if (!user?.isActive) redirect(`/login?callbackUrl=${encodeURIComponent(callbackUrl)}`);
-  return user;
+  return withPermissions(user);
+}
+
+/** Attach effective per-organization permissions (role default + Team overrides). */
+export async function withPermissions<
+  U extends { id: string; memberships: { organizationId: string; role: OrgRole }[] },
+>(user: U) {
+  const overrides = await loadUserOverrides(user.id);
+  const permissions = new Map<string, EffectivePermissions>(
+    user.memberships.map((m) => [m.organizationId, effectivePermissions(m.role, overrides.get(m.organizationId))])
+  );
+  return Object.assign(user, { permissions });
+}
+
+/** Can this user use the staff view (or mark arrivals) in this organization? */
+export function hasStaffPermission(
+  user: { globalRole: string; isActive: boolean; permissions: Map<string, EffectivePermissions> },
+  organizationId: string,
+  key: keyof EffectivePermissions
+) {
+  if (user.globalRole === "SUPER_ADMIN" && user.isActive) return true;
+  return user.permissions.get(organizationId)?.[key] ?? false;
 }
 
 type StaffUser = Awaited<ReturnType<typeof requireStaffUser>>;
@@ -41,7 +62,7 @@ type StaffUser = Awaited<ReturnType<typeof requireStaffUser>>;
 export async function listStaffEvents(user: StaffUser) {
   const platform = isSuperAdmin(user);
   const orgIds = user.memberships
-    .filter((m) => STAFF_VIEW_ROLES.includes(m.role))
+    .filter((m) => user.permissions.get(m.organizationId)?.staffView)
     .map((m) => m.organizationId);
   if (!platform && orgIds.length === 0) return [];
 
@@ -67,7 +88,7 @@ export async function listStaffEvents(user: StaffUser) {
   // Same assignment rules as everywhere else; only for staff-view roles
   const allowedUser = {
     ...user,
-    memberships: user.memberships.filter((m) => STAFF_VIEW_ROLES.includes(m.role)),
+    memberships: user.memberships.filter((m) => user.permissions.get(m.organizationId)?.staffView),
   };
   return filterEventsByAssignment(allowedUser, events);
 }
@@ -90,7 +111,7 @@ export async function findStaffEvent(user: StaffUser, eventId: string) {
   if (isSuperAdmin(user)) return event;
 
   const membership = user.memberships.find((m) => m.organizationId === event.organizationId);
-  if (!membership || !STAFF_VIEW_ROLES.includes(membership.role)) return null;
+  if (!membership || !user.permissions.get(membership.organizationId)?.staffView) return null;
   if (filterEventsByAssignment(user, [event]).length !== 1) return null;
   if (membership.role === OrgRole.BAR_STAFF && !VISIBLE_STATUSES.includes(event.status)) return null;
   return event;

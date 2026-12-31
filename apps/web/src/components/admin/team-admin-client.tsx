@@ -10,6 +10,14 @@ import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { orgRoleLabel } from "@/lib/auth/role-labels";
 import { ScannerAccessDiagnostic } from "@/components/admin/scanner-access-diagnostic";
+import {
+  PERMISSION_KEYS,
+  PERMISSION_LABELS,
+  effectivePermissions,
+  roleDefaults,
+  type PermissionKey,
+  type PermissionOverrides,
+} from "@/lib/auth/permission-defs";
 
 type Member = {
   membershipId: string;
@@ -18,6 +26,7 @@ type Member = {
   email: string;
   role: string;
   canRefund?: boolean;
+  permissionOverrides?: PermissionOverrides;
   eventAccess: { id: string; name: string; status?: string }[];
   status: "ACTIVE" | "DISABLED";
   lastActiveAt: string | Date | null;
@@ -45,12 +54,13 @@ const ROLE_INFO: Record<Role, { short: string; tone: string }> = {
 /** What each role can do — mirrors lib/auth/rbac.ts. */
 const PERMISSIONS: { label: string; v: Record<Role, boolean | string> }[] = [
   { label: "Skanne billetter i døra", v: { ORGANIZER_ADMIN: true, EVENT_MANAGER: true, DOOR_STAFF: true, BAR_STAFF: false } },
-  { label: "Se deltakere og bord (bordvisning)", v: { ORGANIZER_ADMIN: true, EVENT_MANAGER: true, DOOR_STAFF: "I skanneren", BAR_STAFF: true } },
+  { label: "Bordvisning: bord, bordkart og deltakere*", v: { ORGANIZER_ADMIN: true, EVENT_MANAGER: true, DOOR_STAFF: false, BAR_STAFF: true } },
+  { label: "Marker at bordgjester har kommet*", v: { ORGANIZER_ADMIN: true, EVENT_MANAGER: true, DOOR_STAFF: false, BAR_STAFF: true } },
   { label: "Sette gjester på bord / bordbooking", v: { ORGANIZER_ADMIN: true, EVENT_MANAGER: true, DOOR_STAFF: false, BAR_STAFF: false } },
   { label: "Lage og endre arrangementer og bordkart", v: { ORGANIZER_ADMIN: true, EVENT_MANAGER: true, DOOR_STAFF: false, BAR_STAFF: false } },
   { label: "Ordrer, salgstall og rapporter", v: { ORGANIZER_ADMIN: true, EVENT_MANAGER: true, DOOR_STAFF: false, BAR_STAFF: false } },
   { label: "Slippe inn en billett som alt er skannet", v: { ORGANIZER_ADMIN: true, EVENT_MANAGER: true, DOOR_STAFF: false, BAR_STAFF: false } },
-  { label: "Refundere", v: { ORGANIZER_ADMIN: true, EVENT_MANAGER: "Hvis slått på", DOOR_STAFF: false, BAR_STAFF: false } },
+  { label: "Refundere*", v: { ORGANIZER_ADMIN: true, EVENT_MANAGER: false, DOOR_STAFF: false, BAR_STAFF: false } },
   { label: "Team, roller og innstillinger", v: { ORGANIZER_ADMIN: true, EVENT_MANAGER: false, DOOR_STAFF: false, BAR_STAFF: false } },
   { label: "Kan begrenses til utvalgte arrangementer", v: { ORGANIZER_ADMIN: false, EVENT_MANAGER: true, DOOR_STAFF: true, BAR_STAFF: true } },
 ];
@@ -111,6 +121,11 @@ function PermissionMatrix() {
             ))}
           </tbody>
         </table>
+        <p className="border-t border-[color:var(--outline)]/20 px-4 py-2 text-xs text-[color:var(--muted)]">
+          * Kan slås av eller på for hver person under «Tilganger» på medlemskortet. Administrator har alltid alt.
+          Bordvisning viser navn, antall, billettype, bord, notat og hvem som er inne – aldri telefon, e-post,
+          ordrenummer eller beløp for bar/runner.
+        </p>
       </div>
     </details>
   );
@@ -256,6 +271,90 @@ function MemberEventAccess({
           Avbryt
         </Button>
       </div>
+    </div>
+  );
+}
+
+/** Per-person switches. Shows role default, or «tilpasset» when changed. */
+function MemberPermissions({
+  member,
+  busy,
+  onChange,
+}: {
+  member: Member;
+  busy: boolean;
+  onChange: (body: Record<string, unknown>, ok: string) => Promise<boolean>;
+}) {
+  const isAdmin = member.role === "ORGANIZER_ADMIN";
+  const overrides = member.permissionOverrides ?? {};
+  const eff = effectivePermissions(member.role, overrides);
+  const defaults = roleDefaults(member.role);
+
+  return (
+    <div className="space-y-2 rounded-lg border border-[color:var(--outline)]/25 bg-[color:var(--surface-high)]/40 p-3">
+      <p className="text-xs font-semibold uppercase tracking-wider text-[color:var(--muted)]">Tilganger</p>
+      {isAdmin ? <p className="text-xs text-[color:var(--muted)]">Administrator har alltid alle tilganger.</p> : null}
+      {PERMISSION_KEYS.map((k: PermissionKey) => {
+        const custom = typeof overrides[k] === "boolean" && overrides[k] !== defaults[k];
+        const blocked = k === "seat" && !eff.staffView;
+        return (
+          <div key={k} className="flex items-start justify-between gap-3">
+            <label className="flex min-w-0 items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4"
+                checked={eff[k]}
+                disabled={busy || isAdmin || blocked}
+                onChange={(e) =>
+                  void onChange(
+                    { action: "update", permissions: { [k]: e.target.checked === defaults[k] ? null : e.target.checked } },
+                    `${PERMISSION_LABELS[k].label} ${e.target.checked ? "slått på" : "slått av"}`
+                  )
+                }
+              />
+              <span className="min-w-0">
+                <span className="block font-medium">{PERMISSION_LABELS[k].label}</span>
+                <span className="block text-xs text-[color:var(--muted)]">{PERMISSION_LABELS[k].hint}</span>
+              </span>
+            </label>
+            {!isAdmin ? (
+              custom ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="shrink-0 rounded-full bg-amber-400/15 px-2 py-0.5 text-[11px] text-amber-300 hover:underline"
+                  title="Tilbake til standard for rollen"
+                  onClick={() => void onChange({ action: "update", permissions: { [k]: null } }, "Tilbake til standard")}
+                >
+                  Tilpasset · nullstill
+                </button>
+              ) : (
+                <span className="shrink-0 text-[11px] text-[color:var(--muted)]">Standard</span>
+              )
+            ) : null}
+          </div>
+        );
+      })}
+      {member.role === "EVENT_MANAGER" ? (
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-4 w-4"
+            checked={!!member.canRefund}
+            disabled={busy}
+            onChange={(e) =>
+              void onChange(
+                { action: "update", canRefund: e.target.checked },
+                e.target.checked ? "Kan nå refundere" : "Kan ikke lenger refundere"
+              )
+            }
+          />
+          <span>
+            <span className="block font-medium">Refundere</span>
+            <span className="block text-xs text-[color:var(--muted)]">Refundere billetter fra ordresiden</span>
+          </span>
+        </label>
+      ) : null}
     </div>
   );
 }
@@ -498,22 +597,15 @@ export function TeamAdminClient({
                     </div>
                   </div>
 
-                  {m.role === "EVENT_MANAGER" ? (
-                    <label className="flex items-center gap-2 text-sm">
-                      <input
-                        type="checkbox"
-                        checked={!!m.canRefund}
-                        disabled={busy}
-                        onChange={async (e) => {
-                          const v = e.target.checked;
-                          if (await patch(m.userId, { action: "update", canRefund: v })) {
-                            toast.success(v ? "Kan nå refundere" : "Kan ikke lenger refundere");
-                          }
-                        }}
-                      />
-                      Kan refundere billetter
-                    </label>
-                  ) : null}
+                  <MemberPermissions
+                    member={m}
+                    busy={busy}
+                    onChange={async (body, ok) => {
+                      const done = await patch(m.userId, body);
+                      if (done) toast.success(ok);
+                      return done;
+                    }}
+                  />
 
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[color:var(--outline)]/20 pt-3">
                     <span className="text-xs text-[color:var(--muted)]">

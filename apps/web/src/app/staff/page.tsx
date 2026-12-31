@@ -1,4 +1,4 @@
-import { isBarStaffOnly } from "@/lib/auth/event-access";
+import { isBarStaffOnly, isDoorStaffOnly } from "@/lib/auth/event-access";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { formatInTimeZone } from "date-fns-tz";
@@ -15,7 +15,7 @@ export default async function StaffHomePage() {
 
   return (
     <>
-      <StaffHeader email={user.email} adminHref={isBarStaffOnly(user) ? undefined : "/admin"} />
+      <StaffHeader email={user.email} adminHref={isBarStaffOnly(user) ? undefined : isDoorStaffOnly(user) ? "/scan" : "/admin"} backLabel={isDoorStaffOnly(user) && !isBarStaffOnly(user) ? "← Skanner" : undefined} />
       <main className="mx-auto max-w-2xl space-y-3 p-4">
         <h1 className="font-display text-2xl font-semibold">Velg arrangement</h1>
         {events.length === 0 ? (
