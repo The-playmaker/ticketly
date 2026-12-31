@@ -72,8 +72,9 @@ const d = (
  * Starting layout from XO Drammen's sketch: Lounge 3. etg with 3 booths;
  * 2. etg with booths along the top, tables 3 and 4 stacked by the dance floor,
  * 6–8 along the right wall and the big table 5 at the bottom. 1. etg: DJ with
- * lounge areas on each side (~90 seats together), dance floor, bar and four
- * booths down the left wall (10–12 = 10 seats, 13 = ~15).
+ * table 15 (left) and 16 (right) at ~20 seats each, dance floor, bar, the
+ * long row 14 on the right (~15–20) and booths 10–13 down the left wall
+ * (10 = ~15 seats, 11–13 = 10).
  * Organizers adjust it in "Rediger kart".
  */
 export const DEFAULT_FLOOR_PLAN: FloorPlan = {
@@ -115,16 +116,16 @@ export const DEFAULT_FLOOR_PLAN: FloorPlan = {
       width: 1000,
       height: 1000,
       items: [
-        t("lv", "Lounge V", 340, 15, 185, 185, "booth", 30),
+        t("t15", "15", 340, 15, 185, 185, "booth", 20),
         d("dj", "DJ", "dj", 545, 5, 175, 100),
-        t("lh", "Lounge H", 730, 10, 250, 180, "booth", 60),
+        t("t16", "16", 730, 10, 250, 180, "booth", 20),
         d("dans1", "Dansegulv", "dansegulv", 400, 260, 340, 260),
         d("bar1", "Bar", "bar", 835, 465, 140, 225),
-        d("ukjent1", "?", "annet", 760, 770, 170, 220),
-        t("t10", "10", 85, 460, 270, 120, "booth", 10),
+        t("t14", "14", 770, 740, 160, 250, "booth", 18),
+        t("t10", "10", 85, 460, 270, 120, "booth", 15),
         t("t11", "11", 80, 600, 160, 85, "booth", 10),
         t("t12", "12", 55, 705, 180, 120, "booth", 10),
-        t("t13", "13", 35, 845, 200, 145, "booth", 15),
+        t("t13", "13", 35, 845, 200, 145, "booth", 10),
       ],
     },
   ],

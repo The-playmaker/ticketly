@@ -30,7 +30,7 @@ export default async function HomePage() {
             <p className="animate-fade-up tl-eyebrow">Din neste billettplattform</p>
             <h1 className="animate-fade-up-delay mt-4 max-w-3xl font-display text-4xl font-bold leading-[1.05] tracking-tight text-foreground sm:text-6xl md:text-7xl">
               Finn neste{" "}
-              <span className="text-[color:var(--accent)]">opplevelse.</span>
+              <span className="tl-gradient-text">opplevelse.</span>
             </h1>
             <p className="animate-fade-up-delay mt-5 max-w-xl text-base text-[color:var(--muted)] sm:text-lg">
               Direktebilletter til konserter, klubbkvelder og festivaler. Uten omveier.

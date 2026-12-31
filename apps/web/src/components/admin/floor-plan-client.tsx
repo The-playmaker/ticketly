@@ -243,13 +243,16 @@ function FloorSvg({
 
           const ti = info.get(normalizeLabel(item.label));
           const status: TableStatus = ti?.status ?? "free";
-          const col = c[status];
+          const over = Boolean(ti && item.seats && ti.pax > item.seats);
+          const col = over ? { ...c[status], stroke: "#ef4444" } : c[status];
           const names = ti?.bookings.map((b) => surname(b.name)) ?? [];
           const nameLine = names.length > 1 ? `${names[0]} +${names.length - 1}` : names[0] ?? "";
           const sub = ti
-            ? status === "booked"
-              ? `${ti.pax} pers.`
-              : `${ti.checkedIn}/${ti.pax} inne`
+            ? over
+              ? `${ti.pax}/${item.seats} pl. – for mange!`
+              : status === "booked"
+                ? `${ti.pax} pers.${item.seats ? ` / ${item.seats}` : ""}`
+                : `${ti.checkedIn}/${ti.pax} inne`
             : item.seats
               ? `${item.seats} pl.`
               : "";
@@ -260,7 +263,7 @@ function FloorSvg({
             { text: item.label, size: big, weight: 800 },
           ];
           if (nameLine) lines.push({ text: nameLine.length > 16 ? `${nameLine.slice(0, 15)}…` : nameLine, size: small, weight: 600 });
-          if (sub) lines.push({ text: sub, size: small * 0.9, weight: 400, muted: true });
+          if (sub) lines.push({ text: sub, size: small * 0.9, weight: over ? 700 : 400, muted: !over });
           const gap = small * 0.25;
           const total = lines.reduce((a, l) => a + l.size, 0) + gap * (lines.length - 1);
           let cursor = item.h / 2 - total / 2;
@@ -310,6 +313,85 @@ function Legend({ theme }: { theme: Theme }) {
         </span>
       ))}
       <span className="inline-flex items-center gap-1.5">✎ Notat</span>
+    </div>
+  );
+}
+
+/** Quick editor for max seats per table (no need to open "Rediger kart"). */
+function SeatsPanel({
+  plan,
+  info,
+  busy,
+  dirty,
+  onChange,
+  onSave,
+}: {
+  plan: FloorPlan;
+  info: Map<string, TableInfo>;
+  busy: boolean;
+  dirty: boolean;
+  onChange: (floorId: string, item: FloorItem) => void;
+  onSave: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const tables = plan.floors.flatMap((f) =>
+    f.items.filter((i) => i.type === "table").map((i) => ({ floor: f, item: i }))
+  );
+  const total = tables.reduce((s, t) => s + (t.item.seats ?? 0), 0);
+  const overCount = tables.filter(({ item }) => {
+    const ti = info.get(normalizeLabel(item.label));
+    return ti && item.seats && ti.pax > item.seats;
+  }).length;
+
+  return (
+    <div className="rounded-lg border border-[color:var(--outline)]/35 bg-[color:var(--surface-container)] text-sm">
+      <button type="button" onClick={() => setOpen((o) => !o)} className="flex w-full items-center justify-between px-4 py-3 text-left">
+        <span className="font-semibold">Plasser per bord</span>
+        <span className="text-xs text-[color:var(--muted)]">
+          {total} totalt{overCount ? <span className="ml-1 text-red-300">· {overCount} overbooket</span> : null} {open ? "▲" : "▼"}
+        </span>
+      </button>
+      {open ? (
+        <div className="space-y-3 border-t border-[color:var(--outline)]/25 px-4 py-3">
+          {plan.floors.map((f) => {
+            const rows = tables.filter((t) => t.floor.id === f.id);
+            if (!rows.length) return null;
+            return (
+              <div key={f.id}>
+                <p className="mb-1 text-xs font-semibold text-[color:var(--muted)]">{f.name}</p>
+                <ul className="space-y-1">
+                  {rows.map(({ item }) => {
+                    const ti = info.get(normalizeLabel(item.label));
+                    const over = Boolean(ti && item.seats && ti.pax > item.seats);
+                    return (
+                      <li key={item.id} className="flex items-center gap-2">
+                        <span className="min-w-0 flex-1 truncate font-medium">{item.label}</span>
+                        <span className={`w-14 text-right text-xs tabular-nums ${over ? "font-semibold text-red-300" : "text-[color:var(--muted)]"}`}>
+                          {ti ? `${ti.pax} bok.` : ""}
+                        </span>
+                        <Input
+                          type="number"
+                          min={0}
+                          max={100}
+                          inputMode="numeric"
+                          aria-label={`Maks plasser ${item.label}`}
+                          value={item.seats ?? 0}
+                          onChange={(e) => onChange(f.id, { ...item, seats: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })}
+                          className="h-8 min-h-8 w-20 text-right"
+                        />
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            );
+          })}
+          <Button type="button" size="sm" className="w-full" disabled={!dirty || busy} onClick={onSave}>
+            {busy ? "Lagrer…" : dirty ? "Lagre plasser" : "Lagret"}
+          </Button>
+          <p className="text-xs text-[color:var(--muted)]">Bord med flere bookede enn plasser blir røde på kartet.</p>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -579,6 +661,17 @@ export function FloorPlanClient({
                 <p className="text-sm text-[color:var(--muted)]">{restricted ? "Ledig." : `Ledig. Sett bord ${selItem.label} på en bestilling i listen.`}</p>
               )}
             </div>
+          ) : null}
+
+          {!editing && canEdit && !restricted ? (
+            <SeatsPanel
+              plan={plan}
+              info={info}
+              busy={busy}
+              onChange={(floorId, item) => updateItem(floorId, item)}
+              onSave={() => void save()}
+              dirty={JSON.stringify(plan) !== JSON.stringify(initialPlan)}
+            />
           ) : null}
 
           {!editing ? (

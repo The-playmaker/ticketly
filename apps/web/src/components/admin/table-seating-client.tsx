@@ -134,7 +134,7 @@ function NewBookingForm({ eventId }: { eventId: string }) {
   );
 }
 
-function SeatRow({ eventId, row }: { eventId: string; row: TableBookingRow }) {
+function useSeatEditor(eventId: string, row: TableBookingRow) {
   const [table, setTable] = useState(row.tableLabel ?? "");
   const [note, setNote] = useState(row.note ?? "");
   const [saved, setSaved] = useState({ table: row.tableLabel ?? "", note: row.note ?? "" });
@@ -176,23 +176,57 @@ function SeatRow({ eventId, row }: { eventId: string; row: TableBookingRow }) {
     if (e.key === "Enter") (e.target as HTMLInputElement).blur();
   };
 
+  const tableInput = (className: string) => (
+    <Input
+      value={table}
+      onChange={(e) => {
+        setTable(e.target.value);
+        setState("idle");
+      }}
+      onBlur={() => void save()}
+      onKeyDown={onKey}
+      placeholder="Bord"
+      aria-label={`Bord for ${row.name}`}
+      maxLength={40}
+      enterKeyHint="done"
+      className={className}
+    />
+  );
+  const noteInput = (className: string) => (
+    <Input
+      value={note}
+      onChange={(e) => {
+        setNote(e.target.value);
+        setState("idle");
+      }}
+      onBlur={() => void save()}
+      onKeyDown={onKey}
+      placeholder="Notat (flasker, allergi …)"
+      aria-label={`Notat for ${row.name}`}
+      maxLength={300}
+      enterKeyHint="done"
+      className={className}
+    />
+  );
+  const status =
+    state === "saving" ? (
+      <span className="text-[color:var(--muted)]">Lagrer…</span>
+    ) : state === "saved" ? (
+      <span className="text-emerald-300">✓ Lagret</span>
+    ) : state === "error" ? (
+      <span className="text-red-300" title={error ?? undefined}>
+        {error ?? "Feil"}
+      </span>
+    ) : null;
+
+  return { tableInput, noteInput, status };
+}
+
+function SeatRow({ eventId, row }: { eventId: string; row: TableBookingRow }) {
+  const { tableInput, noteInput, status } = useSeatEditor(eventId, row);
   return (
     <tr>
-      <td className="w-28">
-        <Input
-          value={table}
-          onChange={(e) => {
-            setTable(e.target.value);
-            setState("idle");
-          }}
-          onBlur={() => void save()}
-          onKeyDown={onKey}
-          placeholder="Bord"
-          aria-label={`Bord for ${row.name}`}
-          maxLength={40}
-          className="h-9 min-h-9 text-center font-semibold"
-        />
-      </td>
+      <td className="w-28">{tableInput("h-9 min-h-9 text-center font-semibold")}</td>
       <td>
         <div className="font-medium text-foreground">{row.name}</div>
         <div className="text-xs text-[color:var(--muted)]">
@@ -207,33 +241,39 @@ function SeatRow({ eventId, row }: { eventId: string; row: TableBookingRow }) {
           <div className="text-xs text-emerald-300">{row.checkedIn} inne</div>
         ) : null}
       </td>
-      <td className="min-w-48">
-        <Input
-          value={note}
-          onChange={(e) => {
-            setNote(e.target.value);
-            setState("idle");
-          }}
-          onBlur={() => void save()}
-          onKeyDown={onKey}
-          placeholder="Notat (flasker, allergi …)"
-          aria-label={`Notat for ${row.name}`}
-          maxLength={300}
-          className="h-9 min-h-9"
-        />
-      </td>
-      <td className="w-16 text-xs">
-        {state === "saving" ? (
-          <span className="text-[color:var(--muted)]">Lagrer…</span>
-        ) : state === "saved" ? (
-          <span className="text-emerald-300">✓ Lagret</span>
-        ) : state === "error" ? (
-          <span className="text-red-300" title={error ?? undefined}>
-            Feil
-          </span>
-        ) : null}
-      </td>
+      <td className="min-w-48">{noteInput("h-9 min-h-9")}</td>
+      <td className="w-16 text-xs">{status}</td>
     </tr>
+  );
+}
+
+/** Phone layout: one card per booking, big touch targets. */
+function SeatCard({ eventId, row }: { eventId: string; row: TableBookingRow }) {
+  const { tableInput, noteInput, status } = useSeatEditor(eventId, row);
+  return (
+    <li className="space-y-2 rounded-xl border border-[color:var(--outline)]/35 bg-[color:var(--surface-container)] p-3">
+      <div className="flex items-start gap-3">
+        <div className="w-28 shrink-0">{tableInput("h-12 min-h-12 px-1 text-center text-base font-bold")}</div>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="truncate text-base font-semibold text-foreground">{row.name}</span>
+            <span className="shrink-0 text-sm tabular-nums">
+              <span className="font-semibold">{row.pax}</span> pers.
+            </span>
+          </div>
+          <div className="truncate text-xs text-[color:var(--muted)]">{row.products}</div>
+          <div className="truncate text-xs text-[color:var(--muted)]">
+            {[row.phone, row.reference].filter(Boolean).join(" · ")}
+            {row.checkedIn > 0 ? <span className="text-emerald-300"> · {row.checkedIn} inne</span> : null}
+          </div>
+        </div>
+      </div>
+      {noteInput("h-11 min-h-11")}
+      <div className="flex items-center justify-between gap-2 text-xs">
+        {row.manual ? <ManualControls eventId={eventId} row={row} /> : <span />}
+        {status}
+      </div>
+    </li>
   );
 }
 
@@ -269,7 +309,13 @@ export function TableSeatingClient({
           {rows.length === 0 ? "Ingen bordbestillinger ennå" : "Ingen treff"}
         </div>
       ) : (
-        <div className="tl-table-wrap">
+        <>
+        <ul className="space-y-2 md:hidden">
+          {filtered.map((r) => (
+            <SeatCard key={`${r.kind}:${r.id}`} eventId={eventId} row={r} />
+          ))}
+        </ul>
+        <div className="tl-table-wrap hidden md:block">
           <table>
             <thead>
               <tr>
@@ -288,6 +334,7 @@ export function TableSeatingClient({
             </tbody>
           </table>
         </div>
+        </>
       )}
       <p className="text-xs text-[color:var(--muted)]">
         Skriv bordnummer eller navn (f.eks. «12» eller «VIP 3»). Lagres automatisk når du går ut av
