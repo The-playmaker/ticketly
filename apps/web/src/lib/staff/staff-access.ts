@@ -13,6 +13,7 @@ import { filterEventsByAssignment } from "@/lib/auth/event-access";
 const STAFF_VIEW_ROLES: OrgRole[] = [OrgRole.ORGANIZER_ADMIN, OrgRole.EVENT_MANAGER, OrgRole.BAR_STAFF];
 
 const VISIBLE_STATUSES: EventStatus[] = [
+  EventStatus.SCHEDULED,
   EventStatus.PUBLISHED,
   EventStatus.PAUSED,
   EventStatus.SOLD_OUT,
@@ -45,11 +46,18 @@ export async function listStaffEvents(user: StaffUser) {
   if (!platform && orgIds.length === 0) return [];
 
   const since = new Date(Date.now() - 36 * 3600_000); // tonight's event stays visible after midnight
+  const recentlyStarted = new Date(Date.now() - 7 * 24 * 3600_000);
+  // Events explicitly assigned to this person always show (even if the end
+  // time was entered wrong), as long as they are not older than a week.
+  const assignedIds = platform ? [] : user.eventAssignments.map((a) => a.eventId);
   const events = await prisma.event.findMany({
     where: {
       ...(platform ? {} : { organizationId: { in: orgIds } }),
       status: { in: VISIBLE_STATUSES },
-      endsAt: { gte: since },
+      OR: [
+        { endsAt: { gte: since } },
+        ...(assignedIds.length ? [{ id: { in: assignedIds }, startsAt: { gte: recentlyStarted } }] : []),
+      ],
     },
     select: { id: true, name: true, startsAt: true, timezone: true, organizationId: true },
     orderBy: { startsAt: "asc" },

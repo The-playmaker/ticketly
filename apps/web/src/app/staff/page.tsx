@@ -20,8 +20,9 @@ export default async function StaffHomePage() {
         <h1 className="font-display text-2xl font-semibold">Velg arrangement</h1>
         {events.length === 0 ? (
           <p className="text-[color:var(--muted)]">
-            Ingen arrangementer akkurat nå. Be en administrator sjekke at du har rollen «Bar / runner» og at
-            arrangementet er publisert.
+            Ingen arrangementer akkurat nå. Be en administrator åpne Team, sjekke at du har rollen
+            «Bar / runner» og at riktig arrangement er valgt, og at arrangementet er publisert. Logg ut og inn
+            igjen etter endringer.
           </p>
         ) : (
           <ul className="space-y-2">
